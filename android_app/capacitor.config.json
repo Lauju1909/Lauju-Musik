@@ -1,0 +1,8 @@
+{
+  "appId": "de.lauri.laujumusik",
+  "appName": "Lauju Musik",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

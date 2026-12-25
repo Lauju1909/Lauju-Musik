@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lauju Musik – Windows Verwaltung &amp; Player</title>
+  <link rel="stylesheet" href="style.css">
+  <!--BOOT_SCRIPT-->
+</head>
+<body>
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+  <header class="app-header">
+    <div class="header-top">
+      <h1>🎵 Lauju Musik <span id="ver-badge" class="ver-badge">v1.0.0</span></h1>
+      <div class="header-actions">
+        <button id="btn-refresh-all" type="button" class="btn btn-primary">🔄 Lieder &amp; Rückmeldungen aktualisieren</button>
+        <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false">🌓 Kontrast</button>
+        <button id="btn-update" type="button" class="btn btn-secondary">⬆️ Update prüfen</button>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Bereiche">
+      <button id="tab-songs" type="button" role="tab" aria-selected="true" aria-controls="panel-songs" class="tab-btn">🎵 1. Lieder &amp; Rückmeldungen</button>
+      <button id="tab-add" type="button" role="tab" aria-selected="false" aria-controls="panel-add" class="tab-btn">➕ 2. Lied hinzufügen</button>
+      <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" class="tab-btn">⚙️ 3. GitHub-Verbindung</button>
+    </nav>
+    <p id="status-banner" class="status-banner" role="status">Lade Katalog und Rückmeldungen…</p>
+  </header>
+
+  <main class="main-content">
+    <!-- TAB 1: LIEDER & RÜCKMELDUNGEN -->
+    <section id="panel-songs" role="tabpanel" aria-labelledby="tab-songs">
+      <div class="summary-bar" id="feedback-summary" aria-live="polite"></div>
+
+      <div class="filter-row" role="group" aria-label="Nach Rückmeldungs-Status filtern">
+        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">Alle Lieder</button>
+        <button type="button" class="filter-chip" data-filter="improve" aria-pressed="false">💬 Mit Verbesserungsvorschlag</button>
+        <button type="button" class="filter-chip" data-filter="super" aria-pressed="false">⭐ War super</button>
+        <button type="button" class="filter-chip" data-filter="listened" aria-pressed="false">🎧 Angehört</button>
+        <button type="button" class="filter-chip" data-filter="unlistened" aria-pressed="false">⚪ Noch nicht angehört</button>
+      </div>
+
+      <ul id="song-list" class="song-list" aria-live="polite"></ul>
+
+      <div class="mini-player" aria-label="Vorschau-Player">
+        <strong id="player-title">Kein Lied aktiv</strong>
+        <audio id="desktop-audio" controls preload="metadata" style="width:100%; margin-top:8px;"></audio>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIED HINZUFÜGEN -->
+    <section id="panel-add" role="tabpanel" aria-labelledby="tab-add" hidden>
+      <h2>➕ Neues Lied hinzufügen</h2>
+      <p class="hint">Tipp: Eigene <strong>MP3- oder WAV-Dateien</strong> laufen auf Android garantiert immer in <strong>voller Länge ohne Anmeldung</strong> (WAV wird automatisch platzsparend in MP3 umgewandelt, falls ffmpeg vorhanden ist). Alternativ kannst du auch einen öffentlichen Suno-Link eintragen.</p>
+
+      <form id="form-add-song" class="card-form">
+        <label for="add-mode" class="field-label">Quelle:</label>
+        <select id="add-mode" class="input-field">
+          <option value="audio">🎵 Audiodatei vom PC hochladen (MP3 / WAV / M4A / OGG – Empfohlen)</option>
+          <option value="suno">🌐 Öffentlicher Suno-Link (https://suno.com/song/…)</option>
+        </select>
+
+        <label for="add-title" class="field-label">Liedtitel:</label>
+        <input id="add-title" type="text" class="input-field" required placeholder="z. B. Der Weihnachtsmann steckt fest">
+
+        <label for="add-category" class="field-label">Kategorie:</label>
+        <select id="add-category" class="input-field">
+          <option value="Weihnachten">Weihnachten</option>
+          <option value="Shanty &amp; Meer">Shanty &amp; Meer</option>
+          <option value="Party &amp; Spaß">Party &amp; Spaß</option>
+          <option value="Fußball / BVB">Fußball / BVB</option>
+          <option value="Sonstiges" selected>Sonstiges</option>
+        </select>
+
+        <div id="audio-file-group">
+          <label for="add-file" class="field-label">Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):</label>
+          <input id="add-file" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
+        </div>
+
+        <div id="suno-link-group">
+          <label for="add-suno-url" class="field-label" id="lbl-suno-url">Optionaler Suno-Link (https://suno.com/song/…):</label>
+          <input id="add-suno-url" type="url" class="input-field" placeholder="https://suno.com/song/...">
+        </div>
+
+        <button id="btn-submit-song" type="submit" class="btn btn-primary">📤 Lied jetzt veröffentlichen</button>
+      </form>
+    </section>
+
+    <!-- TAB 3: GITHUB-VERBINDUNG -->
+    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <h2>⚙️ GitHub-Verbindung (nur lokal auf deinem PC)</h2>
+      <p class="hint">Damit du Lieder hinzufügen und entfernen kannst, gib hier einmalig dein persönliches GitHub-Token (mit Berechtigung <code>repo</code> / Contents &amp; Releases) ein. Das Token bleibt <strong>ausschließlich lokal</strong> auf diesem PC gespeichert – die Android-App benötigt kein Token und keine Anmeldung!</p>
+
+      <form id="form-settings" class="card-form">
+        <label for="cfg-repo" class="field-label">GitHub-Repository:</label>
+        <input id="cfg-repo" type="text" class="input-field" value="Lauju1909/Lauju-Musik" required>
+
+        <label for="cfg-token" class="field-label">Persönliches GitHub-Token (leer lassen, um gespeichertes zu behalten):</label>
+        <input id="cfg-token" type="password" class="input-field" placeholder="ghp_... oder github_pat_...">
+        <p id="token-status" class="hint"></p>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary">💾 Speichern</button>
+          <button id="btn-test-github" type="button" class="btn btn-secondary">🔌 Verbindung testen</button>
+          <button id="btn-clear-token" type="button" class="btn btn-danger">🗑️ Token löschen</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="feedback_sync.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

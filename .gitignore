@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+desktop/build/
+desktop/dist/
+desktop/*.spec
+android_app/node_modules/
+android_app/android/
+.pytest_cache/
+*.keystore
+config.json

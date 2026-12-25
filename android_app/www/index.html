@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' https: blob: data:; connect-src 'self' https: wss:; img-src 'self' https: data: blob:;">
+  <title>Lauju Musik</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+  <header class="app-header">
+    <div class="header-top">
+      <h1 id="app-heading">🎵 Lauju Musik</h1>
+      <div class="header-actions">
+        <button id="btn-refresh" type="button" class="btn btn-primary" aria-label="Nach neuen Liedern suchen">🔄 Aktualisieren</button>
+        <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false" aria-label="Hohen Kontrast umschalten">🌓 Kontrast</button>
+        <button id="btn-lang" type="button" class="btn btn-secondary" aria-label="Sprache umschalten">🌐 DE</button>
+        <button id="btn-update" type="button" class="btn btn-secondary" aria-label="Nach App-Updates suchen">⬆️ Update</button>
+      </div>
+    </div>
+    <p id="status-banner" class="status-banner" role="status">Lade Liederliste…</p>
+  </header>
+
+  <main id="main-content" class="main-content">
+    <section class="controls-bar" aria-label="Suche und Kategorien">
+      <label for="search-input" id="lbl-search" class="field-label">Lied suchen:</label>
+      <input id="search-input" type="search" class="search-input" placeholder="Titel oder Kategorie tippen…" autocomplete="off">
+
+      <div id="category-filters" class="category-filters" role="group" aria-label="Kategorien filtern"></div>
+    </section>
+
+    <section class="songs-section" aria-labelledby="songs-heading">
+      <h2 id="songs-heading" class="section-heading">Lieder</h2>
+      <ul id="song-list" class="song-list" aria-live="polite"></ul>
+    </section>
+  </main>
+
+  <footer id="player-bar" class="player-bar" aria-label="Musikplayer">
+    <div class="now-playing">
+      <strong id="now-playing-title">Kein Lied ausgewählt</strong>
+      <span id="now-playing-meta" class="now-playing-meta">Tippe oben ein Lied an</span>
+    </div>
+
+    <div class="seek-row">
+      <span id="time-current" class="time-label">0:00</span>
+      <input id="seek-slider" type="range" min="0" max="100" value="0" step="1" class="seek-slider" aria-label="Wiedergabeposition">
+      <span id="time-total" class="time-label">0:00</span>
+    </div>
+
+    <div class="transport-row">
+      <button id="btn-prev" type="button" class="btn btn-transport" aria-label="Vorheriges Lied">⏮</button>
+      <button id="btn-rew" type="button" class="btn btn-transport" aria-label="15 Sekunden zurück">⏪ 15s</button>
+      <button id="btn-play-pause" type="button" class="btn btn-play-main" aria-label="Abspielen oder Pause">▶ Abspielen</button>
+      <button id="btn-fwd" type="button" class="btn btn-transport" aria-label="15 Sekunden vor">15s ⏩</button>
+      <button id="btn-next" type="button" class="btn btn-transport" aria-label="Nächstes Lied">⏭</button>
+      <button id="btn-auto-next" type="button" class="btn btn-secondary" aria-pressed="true" aria-label="Automatisches Weiterspielen">🔁 Auto an</button>
+    </div>
+
+    <audio id="audio-player" preload="metadata"></audio>
+  </footer>
+
+  <script src="feedback_sync.js"></script>
+  <script src="updater.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
