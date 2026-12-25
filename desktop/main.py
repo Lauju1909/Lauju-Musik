@@ -110,6 +110,30 @@ def is_valid_suno_url(url: str) -> bool:
         return False
 
 
+def resolve_public_suno_audio(suno_url: str) -> str:
+    """Liest bei einem öffentlichen Suno-Link die direkte Audio-Stream-URL aus, damit der Song direkt im Player läuft."""
+    if not is_valid_suno_url(suno_url):
+        return ""
+    m_id = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", suno_url)
+    if not m_id:
+        return ""
+    clip_id = m_id.group(1).lower()
+    try:
+        req = urllib.request.Request(
+            f"https://suno.com/song/{clip_id}",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            html = resp.read(1024 * 1024).decode("utf-8", errors="ignore")
+        pattern = r'https://[^"\'<>\s\\]+/' + re.escape(clip_id) + r'\.(?:m4a|mp3)'
+        m_audio = re.search(pattern, html, re.IGNORECASE)
+        if m_audio and is_valid_https_url(m_audio.group(0)):
+            return m_audio.group(0)
+    except Exception:
+        pass
+    return ""
+
+
 def sanitize_slug(text: str) -> str:
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(text or "song")).strip("_")
     return (slug[:48] or "song").lower()
@@ -537,13 +561,14 @@ def make_handler(state: AppServerState):
                     return
                 try:
                     cat, sha = fetch_remote_catalog(cfg["repo"], cfg["githubToken"])
+                    resolved_audio = resolve_public_suno_audio(suno_url)
                     song_id = f"song_{int(time.time())}_{secrets.token_hex(3)}"
                     entry = {
                         "id": song_id,
                         "title": title,
                         "category": category,
-                        "kind": "suno",
-                        "audioUrl": "",
+                        "kind": "audio" if resolved_audio else "suno",
+                        "audioUrl": resolved_audio,
                         "sunoUrl": suno_url,
                         "durationSec": 0,
                         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

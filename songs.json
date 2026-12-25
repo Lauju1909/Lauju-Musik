@@ -1,5 +1,36 @@
 {
   "appTitle": "Lauju Musik",
-  "updatedAt": "2026-12-25T12:25:00Z",
-  "songs": []
+  "updatedAt": "2026-12-25T11:51:00Z",
+  "songs": [
+    {
+      "id": "suno_36647c61",
+      "title": "Der Weihnachtsmann steckt fest (2024 YouTube-Text – Poliert v6.1)",
+      "category": "Weihnachten",
+      "kind": "audio",
+      "audioUrl": "https://d2lwuy8qc234o3.cloudfront.net/1/clip/36647c61-7578-427f-a7eb-74651958efbc.m4a",
+      "sunoUrl": "https://suno.com/song/36647c61-7578-427f-a7eb-74651958efbc",
+      "durationSec": 224,
+      "addedAt": "2026-12-25T11:51:00Z"
+    },
+    {
+      "id": "suno_08d8a687",
+      "title": "Die verschwundene Fernbedienung (Arena-Ohrwurm v6.1)",
+      "category": "Rock & Humor",
+      "kind": "audio",
+      "audioUrl": "https://d2lwuy8qc234o3.cloudfront.net/1/clip/08d8a687-1714-4f38-9390-7cbff24c5410.m4a",
+      "sunoUrl": "https://suno.com/song/08d8a687-1714-4f38-9390-7cbff24c5410",
+      "durationSec": 211,
+      "addedAt": "2026-12-25T11:51:00Z"
+    },
+    {
+      "id": "suno_102d952f",
+      "title": "Kurs ins ewige Eis (Didgeridoo Edition – Rund & Gemastert)",
+      "category": "Shanty-Rock",
+      "kind": "audio",
+      "audioUrl": "https://d2lwuy8qc234o3.cloudfront.net/1/clip/102d952f-cd94-48f1-9598-859365a792ef.m4a",
+      "sunoUrl": "https://suno.com/song/102d952f-cd94-48f1-9598-859365a792ef",
+      "durationSec": 300,
+      "addedAt": "2026-12-25T11:51:00Z"
+    }
+  ]
 }
