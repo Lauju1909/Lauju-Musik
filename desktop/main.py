@@ -101,6 +101,19 @@ def is_valid_https_url(url: str) -> bool:
         return False
 
 
+def is_trusted_github_download_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(str(url or "").strip())
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme == "https" and (
+            host == "github.com"
+            or host.endswith(".github.com")
+            or host.endswith(".githubusercontent.com")
+        )
+    except Exception:
+        return False
+
+
 def is_valid_suno_url(url: str) -> bool:
     try:
         parsed = urllib.parse.urlparse(str(url or "").strip())
@@ -342,7 +355,7 @@ def download_and_apply_windows_update(repo: str = GITHUB_REPO) -> dict:
         return {"updated": False, "reason": "up_to_date", **info}
 
     dl_url = info.get("downloadUrl") or ""
-    if not is_valid_https_url(dl_url) or not dl_url.lower().endswith(".exe"):
+    if not is_trusted_github_download_url(dl_url) or not dl_url.lower().endswith(".exe"):
         return {"updated": False, "reason": "no_exe_asset", **info}
 
     if not getattr(sys, "frozen", False) or sys.platform != "win32":
@@ -358,26 +371,24 @@ def download_and_apply_windows_update(repo: str = GITHUB_REPO) -> dict:
     if len(data) < 500_000:
         raise RuntimeError("Heruntergeladene Update-Datei ist unvollständig.")
 
-    # Optional: SHA256SUMS.txt prüfen
-    if info.get("shaUrl") and is_valid_https_url(info["shaUrl"]) and info.get("assetName"):
-        try:
-            sha_req = urllib.request.Request(info["shaUrl"], headers={"User-Agent": f"LaujuMusik/{__version__}"})
-            with urllib.request.urlopen(sha_req, timeout=15) as sr:
-                sha_text = sr.read().decode("utf-8", errors="ignore")
-            expected = None
-            for line in sha_text.splitlines():
-                parts = line.strip().split()
-                if len(parts) >= 2 and parts[-1].lstrip("*") == info["assetName"]:
-                    expected = parts[0].lower()
-                    break
-            if expected:
-                actual = hashlib.sha256(data).hexdigest().lower()
-                if not hmac.compare_digest(actual, expected):
-                    raise RuntimeError("SHA-256-Prüfsumme des Updates stimmt nicht überein!")
-        except RuntimeError:
-            raise
-        except Exception:
-            pass
+    # Fail-Closed SHA-256-Prüfung, sobald SHA256SUMS.txt am Release vorhanden ist
+    if info.get("shaUrl"):
+        if not is_trusted_github_download_url(info["shaUrl"]) or not info.get("assetName"):
+            raise RuntimeError("Ungültige SHA-256-Prüfsummen-URL – Update aus Sicherheitsgründen abgebrochen.")
+        sha_req = urllib.request.Request(info["shaUrl"], headers={"User-Agent": f"LaujuMusik/{__version__}"})
+        with urllib.request.urlopen(sha_req, timeout=15) as sr:
+            sha_text = sr.read().decode("utf-8", errors="ignore")
+        expected = None
+        for line in sha_text.splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2 and parts[-1].lstrip("*") == info["assetName"]:
+                expected = parts[0].lower()
+                break
+        if not expected or not re.match(r"^[0-9a-f]{64}$", expected):
+            raise RuntimeError("SHA-256-Eintrag für das Update fehlt – Installation abgebrochen.")
+        actual = hashlib.sha256(data).hexdigest().lower()
+        if not hmac.compare_digest(actual, expected):
+            raise RuntimeError("SHA-256-Prüfsumme des Updates stimmt nicht überein!")
 
     tmp_exe.write_bytes(data)
     exe_path = Path(sys.executable).resolve()
@@ -430,6 +441,7 @@ def make_handler(state: AppServerState):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' https: blob: data:; connect-src 'self' https: wss:; img-src 'self' https: data: blob:; frame-src 'self' https://suno.com;")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
@@ -494,8 +506,9 @@ def make_handler(state: AppServerState):
 
             # Statische Dateien aus desktop/web/ ausliefern
             rel = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
-            target = (state.web_dir / rel).resolve()
-            if not str(target).startswith(str(state.web_dir.resolve())) or not target.is_file():
+            web_root = state.web_dir.resolve()
+            target = (web_root / rel).resolve()
+            if not target.is_relative_to(web_root) or not target.is_file():
                 self._send_bytes(404, "text/plain; charset=utf-8", b"Not Found")
                 return
 

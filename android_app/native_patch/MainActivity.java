@@ -110,9 +110,14 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void notifyNow(String title, String body, boolean isReminder) {
+            String safeTitle = (title == null ? "Lauju Musik" : title.replaceAll("[\\p{Cntrl}]", " ").trim());
+            String safeBody = (body == null ? "" : body.replaceAll("[\\p{Cntrl}]", " ").trim());
+            if (safeTitle.length() > 120) safeTitle = safeTitle.substring(0, 120);
+            if (safeBody.length() > 300) safeBody = safeBody.substring(0, 300);
+            if (safeTitle.isEmpty()) safeTitle = "Lauju Musik";
             String ch = isReminder ? SongCheckWorker.CHANNEL_REMINDER : SongCheckWorker.CHANNEL_NEW;
             int id = isReminder ? 1002 : 1001;
-            SongCheckWorker.showNotification(MainActivity.this, ch, id, title, body);
+            SongCheckWorker.showNotification(MainActivity.this, ch, id, safeTitle, safeBody);
         }
     }
 }
