@@ -542,7 +542,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     }
 
     let playSrc = song.audioUrl;
-    if (typeof caches !== "undefined") {
+    // Nur bei tatsächlich offline gespeicherten Liedern asynchron aus Cache laden,
+    // damit bei Online-Streams die Benutzer-Geste für audio.play() im Android-WebView erhalten bleibt.
+    if (cachedUrls.has(song.audioUrl) && typeof caches !== "undefined") {
       try {
         const cache = await caches.open(AUDIO_CACHE_NAME);
         const match = await cache.match(song.audioUrl);
@@ -555,6 +557,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     }
 
     audio.src = playSrc;
+    audio.load();
     try {
       await audio.play();
       updateMediaSession(song);
@@ -565,7 +568,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         submitFeedback(song.id, { listened: true }, null);
       }
     } catch (e) {
-      announce(t("audioError"), true);
+      if (isSafeHttpsUrl(song.sunoUrl)) {
+        submitFeedback(song.id, { listened: true }, null);
+        window.open(song.sunoUrl, "_blank", "noopener,noreferrer");
+      } else {
+        announce(t("audioError"), true);
+      }
     }
     renderSongs();
   }

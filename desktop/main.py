@@ -110,8 +110,33 @@ def is_valid_suno_url(url: str) -> bool:
         return False
 
 
+def _has_playable_audio_header(url: str) -> bool:
+    """Prüft per Range-Request, ob eine Audio-URL wirklich unverschlüsseltes MP3/M4A/OGG/WAV liefert."""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Range": "bytes=0-31",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            head = resp.read(32)
+        if len(head) < 12:
+            return False
+        if head.startswith(b"ID3") or (head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):
+            return True  # MP3
+        if head[4:8] == b"ftyp":
+            return True  # MP4 / M4A
+        if head.startswith(b"OggS") or head.startswith(b"RIFF") or head.startswith(b"fLaC"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def resolve_public_suno_audio(suno_url: str) -> str:
-    """Liest bei einem öffentlichen Suno-Link die direkte Audio-Stream-URL aus, damit der Song direkt im Player läuft."""
+    """Liest bei einem öffentlichen Suno-Link nur dann eine direkte Audio-URL aus, wenn sie unverschlüsselt abspielbar ist."""
     if not is_valid_suno_url(suno_url):
         return ""
     m_id = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", suno_url)
@@ -128,7 +153,9 @@ def resolve_public_suno_audio(suno_url: str) -> str:
         pattern = r'https://[^"\'<>\s\\]+/' + re.escape(clip_id) + r'\.(?:m4a|mp3)'
         m_audio = re.search(pattern, html, re.IGNORECASE)
         if m_audio and is_valid_https_url(m_audio.group(0)):
-            return m_audio.group(0)
+            candidate = m_audio.group(0)
+            if _has_playable_audio_header(candidate):
+                return candidate
     except Exception:
         pass
     return ""
