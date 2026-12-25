@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a href="#main-content" class="skip-link" id="skip-link">Direkt zu den Liedern springen</a>
   <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
@@ -16,19 +17,24 @@
       <h1 id="app-heading">🎵 Lauju Musik</h1>
       <div class="header-actions">
         <button id="btn-refresh" type="button" class="btn btn-primary" aria-label="Nach neuen Liedern suchen">🔄 Aktualisieren</button>
-        <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false" aria-label="Hohen Kontrast umschalten">🌓 Kontrast</button>
-        <button id="btn-lang" type="button" class="btn btn-secondary" aria-label="Sprache umschalten">🌐 DE</button>
-        <button id="btn-update" type="button" class="btn btn-secondary" aria-label="Nach App-Updates suchen">⬆️ Update</button>
+        <button id="btn-options" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="options-drawer">⚙️ Optionen</button>
       </div>
     </div>
+
+    <div id="options-drawer" class="options-drawer" hidden role="region" aria-label="Ansicht und Einstellungen">
+      <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false">🌓 Kontrast</button>
+      <button id="btn-fontsize" type="button" class="btn btn-secondary">🔠 Schrift: Normal</button>
+      <button id="btn-lang" type="button" class="btn btn-secondary">🌐 Sprache: DE</button>
+      <button id="btn-update" type="button" class="btn btn-secondary">⬆️ Update prüfen</button>
+    </div>
+
     <p id="status-banner" class="status-banner" role="status">Lade Liederliste…</p>
   </header>
 
-  <main id="main-content" class="main-content">
-    <section class="controls-bar" aria-label="Suche und Kategorien">
+  <main id="main-content" class="main-content" tabindex="-1">
+    <section class="controls-bar" aria-label="Suche und Filter">
       <label for="search-input" id="lbl-search" class="field-label">Lied suchen:</label>
-      <input id="search-input" type="search" class="search-input" placeholder="Titel oder Kategorie tippen…" autocomplete="off">
-
+      <input id="search-input" type="search" class="search-input" placeholder="Titel, Kategorie oder Text tippen…" autocomplete="off">
       <div id="category-filters" class="category-filters" role="group" aria-label="Kategorien filtern"></div>
     </section>
 
@@ -38,7 +44,7 @@
     </section>
   </main>
 
-  <footer id="player-bar" class="player-bar" aria-label="Musikplayer">
+  <footer id="player-bar" class="player-bar" aria-label="Musikplayer" hidden>
     <div class="now-playing">
       <strong id="now-playing-title">Kein Lied ausgewählt</strong>
       <span id="now-playing-meta" class="now-playing-meta">Tippe oben ein Lied an</span>
@@ -56,12 +62,12 @@
       <button id="btn-play-pause" type="button" class="btn btn-play-main" aria-label="Abspielen oder Pause">▶ Abspielen</button>
       <button id="btn-fwd" type="button" class="btn btn-transport" aria-label="15 Sekunden vor">15s ⏩</button>
       <button id="btn-next" type="button" class="btn btn-transport" aria-label="Nächstes Lied">⏭</button>
-      <button id="btn-auto-next" type="button" class="btn btn-secondary" aria-pressed="true" aria-label="Automatisches Weiterspielen">🔁 Auto an</button>
     </div>
 
-    <div class="extra-controls-row" role="group" aria-label="Tempo und Sleep-Timer">
-      <button id="btn-speed" type="button" class="btn btn-secondary btn-compact" aria-label="Abspielgeschwindigkeit ändern">🎚️ Tempo: 1.0x</button>
-      <button id="btn-sleep" type="button" class="btn btn-secondary btn-compact" aria-label="Sleep-Timer umschalten">⏰ Timer: Aus</button>
+    <div class="extra-controls-row" role="group" aria-label="Weitere Player-Steuerung">
+      <button id="btn-auto-next" type="button" class="btn btn-secondary btn-compact" aria-pressed="true">🔁 Auto an</button>
+      <button id="btn-speed" type="button" class="btn btn-secondary btn-compact">🎚️ Tempo: 1.0x</button>
+      <button id="btn-sleep" type="button" class="btn btn-secondary btn-compact">⏰ Timer: Aus</button>
     </div>
 
     <audio id="audio-player" preload="metadata"></audio>

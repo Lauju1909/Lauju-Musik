@@ -6,14 +6,22 @@ const STORAGE_CATALOG_KEY = "lauju_musik_catalog_v1";
 const STORAGE_FEEDBACK_KEY = "lauju_musik_feedback_v1";
 const STORAGE_LANG_KEY = "lauju_musik_lang_v1";
 const STORAGE_CONTRAST_KEY = "lauju_musik_contrast_v1";
+const STORAGE_FONT_KEY = "lauju_musik_font_v1";
 const AUDIO_CACHE_NAME = "lauju-musik-audio-v1";
 
 const I18N = {
   de: {
     appTitle: "🎵 Lauju Musik",
+    skipToSongs: "Direkt zu den Liedern springen",
     refresh: "🔄 Aktualisieren",
+    options: "⚙️ Optionen",
     contrast: "🌓 Kontrast",
-    update: "⬆️ Update",
+    fontNormal: "🔠 Schrift: Normal",
+    fontLarge: "🔠 Schrift: Groß",
+    fontXLarge: "🔠 Schrift: Sehr groß",
+    update: "⬆️ Update prüfen",
+    feedbackToggle: "💬 Rückmeldung geben",
+    feedbackToggleDone: (summary) => `💬 Rückmeldung (${summary})`,
     searchLabel: "Lied suchen:",
     searchPlaceholder: "Titel oder Kategorie tippen…",
     songsHeading: "Lieder",
@@ -97,9 +105,16 @@ const I18N = {
   },
   en: {
     appTitle: "🎵 Lauju Musik",
+    skipToSongs: "Skip directly to songs",
     refresh: "🔄 Refresh",
+    options: "⚙️ Options",
     contrast: "🌓 Contrast",
-    update: "⬆️ Update",
+    fontNormal: "🔠 Text: Normal",
+    fontLarge: "🔠 Text: Large",
+    fontXLarge: "🔠 Text: Extra large",
+    update: "⬆️ Check update",
+    feedbackToggle: "💬 Give feedback",
+    feedbackToggleDone: (summary) => `💬 Feedback (${summary})`,
     searchLabel: "Search songs:",
     searchPlaceholder: "Type title or category…",
     songsHeading: "Songs",
@@ -290,9 +305,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   let currentLang = detectInitialLanguage(navigator.language, localStorage.getItem(STORAGE_LANG_KEY));
   let catalog = { appTitle: "Lauju Musik", updatedAt: "", songs: [] };
   let feedbackMap = {};
+  let openFeedbackSongId = null;
   let openImproveSongId = null;
   let openLyricsSongId = null;
   let activeSunoEmbed = null;
+  const FONT_MODES = ["normal", "large", "xlarge"];
+  let fontModeIndex = Math.max(0, FONT_MODES.indexOf(localStorage.getItem(STORAGE_FONT_KEY) || "normal"));
   let activeCategory = "__ALL__";
   let searchQuery = "";
   let currentSongIndex = -1;
@@ -344,11 +362,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   }
 
   async function submitFeedback(songId, patch, toastMsg) {
-    const prev = feedbackMap[songId] || { songId, listened: false, rating: "none", comment: "", updatedAt: 0 };
+    const prev = feedbackMap[songId] || { songId, listened: false, rating: "none", preferredVersion: "", comment: "", updatedAt: 0 };
     const next = {
       songId,
       listened: patch.listened !== undefined ? Boolean(patch.listened) : true,
       rating: patch.rating !== undefined ? patch.rating : prev.rating,
+      preferredVersion: patch.preferredVersion !== undefined ? patch.preferredVersion : (prev.preferredVersion || ""),
       comment: patch.comment !== undefined ? String(patch.comment).trim() : prev.comment,
       updatedAt: Date.now()
     };
@@ -389,10 +408,23 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     } catch (e) {}
   }
 
+  function applyFontScale() {
+    const mode = FONT_MODES[fontModeIndex] || "normal";
+    document.body.classList.remove("font-large", "font-xlarge");
+    if (mode === "large") document.body.classList.add("font-large");
+    if (mode === "xlarge") document.body.classList.add("font-xlarge");
+    const btn = $("btn-fontsize");
+    if (btn) {
+      btn.textContent = mode === "large" ? t("fontLarge") : mode === "xlarge" ? t("fontXLarge") : t("fontNormal");
+    }
+  }
+
   function applyLanguageUI() {
     document.documentElement.lang = currentLang;
+    if ($("skip-link")) $("skip-link").textContent = t("skipToSongs");
     $("app-heading").textContent = t("appTitle");
     $("btn-refresh").textContent = t("refresh");
+    if ($("btn-options")) $("btn-options").textContent = t("options");
     $("btn-contrast").textContent = t("contrast");
     $("btn-lang").textContent = `🌐 ${currentLang.toUpperCase()}`;
     $("btn-update").textContent = t("update");
@@ -400,6 +432,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     $("search-input").placeholder = t("searchPlaceholder");
     $("songs-heading").textContent = t("songsHeading");
     $("btn-auto-next").textContent = autoNext ? t("autoNextOn") : t("autoNextOff");
+    applyFontScale();
     updateSpeedButton();
     updateSleepButton();
     if (currentSongIndex < 0) {
@@ -622,17 +655,34 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         ? `<button type="button" class="btn btn-secondary btn-song-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${escapeHTML(isLyricsOpen ? t("hideLyrics") : t("showLyrics"))}</button>`
         : "";
 
-      const statusBadges = [];
-      if (song.versionLabel) statusBadges.push(`<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>`);
-      if (song.revisionStatus === "wip") statusBadges.push(`<span class="badge">${escapeHTML(t("badgeWip"))}</span>`);
-      if (song.revisionStatus === "revised") statusBadges.push(`<span class="badge badge-warn">${escapeHTML(t("badgeRevised"))}</span>`);
-      if (song.revisionStatus === "final") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFinal"))}</span>`);
-      if (fb.listened) statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeListened"))}</span>`);
-      if (fb.preferredVersion === "v1") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV1"))}</span>`);
-      if (fb.preferredVersion === "v2") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV2"))}</span>`);
-      if (fb.preferredVersion === "both") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavBoth"))}</span>`);
-      if (fb.rating === "super") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeSuper"))}</span>`);
-      if (fb.rating === "improve") statusBadges.push(`<span class="badge badge-warn">${escapeHTML(t("badgeImprove"))}</span>`);
+      const isFeedbackOpen = openFeedbackSongId === song.id || openImproveSongId === song.id;
+
+      // Eine ruhige, klare Info-Zeile statt vieler unruhiger Badges (ideal für TalkBack & Sehende)
+      const metaParts = [song.category];
+      if (song.versionLabel) metaParts.push(song.versionLabel);
+      if (durText) metaParts.push(durText);
+      if (song.revisionStatus === "wip") metaParts.push(t("badgeWip"));
+      if (song.revisionStatus === "revised") metaParts.push(t("badgeRevised"));
+      if (song.revisionStatus === "final") metaParts.push(t("badgeFinal"));
+      if (isOffline) metaParts.push(t("savedOffline"));
+      if (fb.preferredVersion === "v1") metaParts.push(t("badgeFavV1"));
+      else if (fb.preferredVersion === "v2") metaParts.push(t("badgeFavV2"));
+      else if (fb.preferredVersion === "both") metaParts.push(t("badgeFavBoth"));
+      if (fb.rating === "super") metaParts.push(t("badgeSuper"));
+      else if (fb.rating === "improve") metaParts.push(t("badgeImprove"));
+      else if (fb.listened) metaParts.push(t("badgeListened"));
+
+      let fbBtnLabel = t("feedbackToggle");
+      let fbBtnClass = "btn-secondary";
+      if (fb.rating === "super") {
+        fbBtnLabel = t("feedbackToggleDone", "⭐");
+        fbBtnClass = "btn-success";
+      } else if (fb.rating === "improve") {
+        fbBtnLabel = t("feedbackToggleDone", "💬");
+        fbBtnClass = "btn-warn";
+      } else if (fb.listened) {
+        fbBtnLabel = t("feedbackToggleDone", "🎧");
+      }
 
       const revBannerHtml = song.revisionNote
         ? `<div class="revision-banner"><strong>${escapeHTML(t("revisionNoteLabel"))}</strong> ${escapeHTML(song.revisionNote)}</div>`
@@ -680,15 +730,25 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         </div>
       ` : "";
 
+      const feedbackDrawerHtml = isFeedbackOpen ? `
+        <div class="feedback-drawer" role="region" aria-label="${escapeHTML(t("feedbackHeading"))} ${escapeHTML(song.title)}">
+          ${versionVoteHtml}
+          <p class="feedback-heading">${escapeHTML(t("feedbackHeading"))}</p>
+          <div class="feedback-actions">
+            <button type="button" class="btn ${fb.listened ? "btn-success" : "btn-secondary"} btn-fb-listened" data-id="${escapeHTML(song.id)}" aria-pressed="${fb.listened ? "true" : "false"}">${escapeHTML(fb.listened ? t("btnListenedDone") : t("btnListened"))}</button>
+            <button type="button" class="btn ${fb.rating === "super" ? "btn-success" : "btn-secondary"} btn-fb-super" data-id="${escapeHTML(song.id)}" aria-pressed="${fb.rating === "super" ? "true" : "false"}">${escapeHTML(t("btnSuper"))}</button>
+            <button type="button" class="btn ${fb.rating === "improve" ? "btn-warn" : "btn-secondary"} btn-fb-improve" data-id="${escapeHTML(song.id)}" aria-expanded="${isImproveOpen ? "true" : "false"}">${escapeHTML(t("btnImprove"))}</button>
+          </div>
+          ${savedNoteHtml}
+          ${improveFormHtml}
+        </div>
+      ` : "";
+
       return `
         <li class="song-card${isActive ? " active" : ""}${song.revisionStatus === "revised" ? " revised" : ""}">
-          <h3 class="song-title">${escapeHTML(song.title)}</h3>
-          <div class="song-meta">
-            <span class="badge">${escapeHTML(song.category)}</span>
-            <span class="badge">${song.kind === "audio" ? t("badgeAudio") : t("badgeSuno")}</span>
-            ${durText ? `<span class="badge">${escapeHTML(durText)}</span>` : ""}
-            ${isOffline ? `<span class="badge badge-success">${t("savedOffline")}</span>` : ""}
-            ${statusBadges.join("")}
+          <div class="song-header">
+            <h3 class="song-title">${escapeHTML(song.title)}</h3>
+            <p class="song-summary-line">${escapeHTML(metaParts.join(" · "))}</p>
           </div>
           ${revBannerHtml}
           <div class="song-actions">
@@ -696,23 +756,27 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
             ${secondVersionBtn}
             ${lyricsBtn}
             ${offlineBtn}
+            <button type="button" class="btn ${fbBtnClass} btn-toggle-feedback" data-id="${escapeHTML(song.id)}" aria-expanded="${isFeedbackOpen ? "true" : "false"}">${escapeHTML(fbBtnLabel)}</button>
           </div>
           ${sunoEmbedHtml}
           ${lyricsBoxHtml}
-          <div class="feedback-box" role="group" aria-label="${escapeHTML(t("feedbackHeading"))} ${escapeHTML(song.title)}">
-            ${versionVoteHtml}
-            <p class="feedback-heading">${escapeHTML(t("feedbackHeading"))}</p>
-            <div class="feedback-actions">
-              <button type="button" class="btn ${fb.listened ? "btn-success" : "btn-secondary"} btn-fb-listened" data-id="${escapeHTML(song.id)}" aria-pressed="${fb.listened ? "true" : "false"}">${escapeHTML(fb.listened ? t("btnListenedDone") : t("btnListened"))}</button>
-              <button type="button" class="btn ${fb.rating === "super" ? "btn-success" : "btn-secondary"} btn-fb-super" data-id="${escapeHTML(song.id)}" aria-pressed="${fb.rating === "super" ? "true" : "false"}">${escapeHTML(t("btnSuper"))}</button>
-              <button type="button" class="btn ${fb.rating === "improve" ? "btn-warn" : "btn-secondary"} btn-fb-improve" data-id="${escapeHTML(song.id)}" aria-expanded="${isImproveOpen ? "true" : "false"}">${escapeHTML(t("btnImprove"))}</button>
-            </div>
-            ${savedNoteHtml}
-            ${improveFormHtml}
-          </div>
+          ${feedbackDrawerHtml}
         </li>
       `;
     }).join("");
+
+    listEl.querySelectorAll(".btn-toggle-feedback").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-id");
+        if (openFeedbackSongId === sid) {
+          openFeedbackSongId = null;
+          if (openImproveSongId === sid) openImproveSongId = null;
+        } else {
+          openFeedbackSongId = sid;
+        }
+        renderSongs();
+      });
+    });
 
     listEl.querySelectorAll(".btn-song-play").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -900,6 +964,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
 
     currentSongIndex = idx;
     currentVariant = variant;
+    const bar = $("player-bar");
+    if (bar) bar.hidden = false;
+    document.body.classList.add("has-player");
     $("now-playing-title").textContent = displayTitle;
     $("now-playing-meta").textContent = song.category;
 
@@ -1015,6 +1082,23 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     }
 
     $("btn-refresh").addEventListener("click", () => loadCatalog(true));
+    if ($("btn-options")) {
+      $("btn-options").addEventListener("click", () => {
+        const drawer = $("options-drawer");
+        if (!drawer) return;
+        const willOpen = drawer.hidden;
+        drawer.hidden = !willOpen;
+        $("btn-options").setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+    }
+    if ($("btn-fontsize")) {
+      $("btn-fontsize").addEventListener("click", () => {
+        fontModeIndex = (fontModeIndex + 1) % FONT_MODES.length;
+        localStorage.setItem(STORAGE_FONT_KEY, FONT_MODES[fontModeIndex]);
+        applyFontScale();
+        announce($("btn-fontsize").textContent);
+      });
+    }
     $("btn-contrast").addEventListener("click", () => {
       const on = document.body.classList.toggle("high-contrast");
       $("btn-contrast").setAttribute("aria-pressed", on ? "true" : "false");

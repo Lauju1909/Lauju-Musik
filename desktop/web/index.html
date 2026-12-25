@@ -8,117 +8,139 @@
   <!--BOOT_SCRIPT-->
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Direkt zum Inhalt springen</a>
   <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
   <header class="app-header">
-    <div class="header-top">
-      <h1>🎵 Lauju Musik <span id="ver-badge" class="ver-badge">v1.0.0</span></h1>
-      <div class="header-actions">
-        <button id="btn-refresh-all" type="button" class="btn btn-primary">🔄 Lieder &amp; Rückmeldungen aktualisieren</button>
-        <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false">🌓 Kontrast</button>
-        <button id="btn-update" type="button" class="btn btn-secondary">⬆️ Update prüfen</button>
+    <div class="header-inner">
+      <div class="header-top">
+        <h1>🎵 Lauju Musik <span id="ver-badge" class="ver-badge">v1.0.0</span></h1>
+        <div class="header-actions">
+          <button id="btn-refresh-all" type="button" class="btn btn-primary">🔄 Aktualisieren</button>
+          <button id="btn-fontsize" type="button" class="btn btn-secondary">🔠 Schrift: Normal</button>
+          <button id="btn-contrast" type="button" class="btn btn-secondary" aria-pressed="false">🌓 Kontrast</button>
+          <button id="btn-update" type="button" class="btn btn-secondary">⬆️ Update</button>
+        </div>
       </div>
+      <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
+        <button id="tab-songs" type="button" role="tab" aria-selected="true" aria-controls="panel-songs" class="tab-btn">🎵 1. Lieder &amp; Rückmeldungen</button>
+        <button id="tab-add" type="button" role="tab" aria-selected="false" aria-controls="panel-add" class="tab-btn">➕ 2. Lied hinzufügen</button>
+        <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" class="tab-btn">⚙️ 3. GitHub-Verbindung</button>
+      </nav>
+      <p id="status-banner" class="status-banner" role="status">Lade Katalog und Rückmeldungen…</p>
     </div>
-    <nav class="tabs" role="tablist" aria-label="Bereiche">
-      <button id="tab-songs" type="button" role="tab" aria-selected="true" aria-controls="panel-songs" class="tab-btn">🎵 1. Lieder &amp; Rückmeldungen</button>
-      <button id="tab-add" type="button" role="tab" aria-selected="false" aria-controls="panel-add" class="tab-btn">➕ 2. Lied hinzufügen</button>
-      <button id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" class="tab-btn">⚙️ 3. GitHub-Verbindung</button>
-    </nav>
-    <p id="status-banner" class="status-banner" role="status">Lade Katalog und Rückmeldungen…</p>
   </header>
 
-  <main class="main-content">
+  <main id="main-content" class="main-content" tabindex="-1">
     <!-- TAB 1: LIEDER & RÜCKMELDUNGEN -->
     <section id="panel-songs" role="tabpanel" aria-labelledby="tab-songs">
-      <div class="summary-bar" id="feedback-summary" aria-live="polite"></div>
+      <div class="toolbar-card">
+        <div class="summary-bar" id="feedback-summary" aria-live="polite"></div>
 
-      <div class="filter-row" role="group" aria-label="Nach Rückmeldungs-Status filtern">
-        <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">Alle Lieder</button>
-        <button type="button" class="filter-chip" data-filter="improve" aria-pressed="false">💬 Mit Verbesserungsvorschlag</button>
-        <button type="button" class="filter-chip" data-filter="revised" aria-pressed="false">🆕 Überarbeitet</button>
-        <button type="button" class="filter-chip" data-filter="super" aria-pressed="false">⭐ War super</button>
-        <button type="button" class="filter-chip" data-filter="listened" aria-pressed="false">🎧 Angehört</button>
-        <button type="button" class="filter-chip" data-filter="unlistened" aria-pressed="false">⚪ Noch nicht angehört</button>
+        <label for="desktop-search" class="field-label">Lieder durchsuchen:</label>
+        <input id="desktop-search" type="search" class="input-field" placeholder="Nach Titel, Kategorie, Liedtext oder Rückmeldung suchen…" autocomplete="off">
+
+        <div class="filter-row" role="group" aria-label="Nach Rückmeldungs-Status filtern">
+          <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">Alle</button>
+          <button type="button" class="filter-chip" data-filter="improve" aria-pressed="false">💬 Verbesserung</button>
+          <button type="button" class="filter-chip" data-filter="revised" aria-pressed="false">🆕 Überarbeitet</button>
+          <button type="button" class="filter-chip" data-filter="super" aria-pressed="false">⭐ War super</button>
+          <button type="button" class="filter-chip" data-filter="listened" aria-pressed="false">🎧 Angehört</button>
+          <button type="button" class="filter-chip" data-filter="unlistened" aria-pressed="false">⚪ Neu</button>
+        </div>
       </div>
 
       <ul id="song-list" class="song-list" aria-live="polite"></ul>
 
-      <div class="mini-player" aria-label="Vorschau-Player">
-        <strong id="player-title">Kein Lied aktiv</strong>
+      <section id="mini-player" class="mini-player" aria-label="Vorschau-Player" hidden>
+        <div class="mini-player-top">
+          <strong id="player-title">Kein Lied aktiv</strong>
+          <button id="btn-close-player" type="button" class="btn btn-secondary">✖ Player schließen</button>
+        </div>
         <audio id="desktop-audio" controls preload="metadata" style="width:100%; margin-top:8px;"></audio>
-      </div>
+        <div id="desktop-suno-embed"></div>
+      </section>
     </section>
 
     <!-- TAB 2: LIED HINZUFÜGEN -->
     <section id="panel-add" role="tabpanel" aria-labelledby="tab-add" hidden>
       <h2>➕ Neues Lied hinzufügen</h2>
-      <p class="hint">Tipp: Eigene <strong>MP3- oder WAV-Dateien</strong> laufen auf Android garantiert immer in <strong>voller Länge ohne Anmeldung</strong> (WAV wird automatisch platzsparend in MP3 umgewandelt, falls ffmpeg vorhanden ist). Alternativ kannst du auch einen öffentlichen Suno-Link eintragen.</p>
+      <p class="hint">Du kannst entweder einen öffentlichen <strong>Suno-Link</strong> eintragen (läuft direkt im eingebauten Player ohne Anmeldung) oder eine eigene <strong>MP3-/WAV-Datei</strong> hochladen (funktioniert zusätzlich komplett offline).</p>
 
       <form id="form-add-song" class="card-form">
-        <label for="add-mode" class="field-label">Quelle:</label>
-        <select id="add-mode" class="input-field">
-          <option value="audio">🎵 Audiodatei vom PC hochladen (MP3 / WAV / M4A / OGG – Empfohlen)</option>
-          <option value="suno">🌐 Öffentlicher Suno-Link (https://suno.com/song/…)</option>
-        </select>
+        <fieldset class="form-group">
+          <legend class="group-legend">1. Grundangaben (Pflicht)</legend>
 
-        <label for="add-title" class="field-label">Liedtitel:</label>
-        <input id="add-title" type="text" class="input-field" required placeholder="z. B. Der Weihnachtsmann steckt fest">
+          <label for="add-mode" class="field-label">Quelle:</label>
+          <select id="add-mode" class="input-field">
+            <option value="suno" selected>🌐 Öffentlicher Suno-Link (https://suno.com/song/… – schnell &amp; ohne Download)</option>
+            <option value="audio">🎵 Audiodatei vom PC hochladen (MP3 / WAV / M4A / OGG – inkl. Offline-Modus)</option>
+          </select>
 
-        <label for="add-category" class="field-label">Kategorie / Playlist (auswählen oder eigene eintippen):</label>
-        <input id="add-category" type="text" class="input-field" list="category-suggestions" value="Sonstiges" placeholder="z. B. Weihnachten, Fertige Hits, Noch in Arbeit…">
-        <datalist id="category-suggestions">
-          <option value="Weihnachten"></option>
-          <option value="Shanty &amp; Meer"></option>
-          <option value="Party &amp; Spaß"></option>
-          <option value="Fußball / BVB"></option>
-          <option value="Fertige Hits"></option>
-          <option value="Noch in Arbeit"></option>
-          <option value="Sonstiges"></option>
-        </datalist>
+          <label for="add-title" class="field-label">Liedtitel:</label>
+          <input id="add-title" type="text" class="input-field" required placeholder="z. B. Der Weihnachtsmann steckt fest">
 
-        <label for="add-revision-status" class="field-label">Bearbeitungs-Status:</label>
-        <select id="add-revision-status" class="input-field">
-          <option value="" selected>Normal</option>
-          <option value="wip">🛠️ In Arbeit</option>
-          <option value="revised">🆕 Überarbeitet – bitte nochmal anhören</option>
-          <option value="final">✅ Fertig</option>
-        </select>
-
-        <label for="add-revision-note" class="field-label">Optionale Änderungsnotiz (z. B. „Refrain lauter gemacht“):</label>
-        <input id="add-revision-note" type="text" class="input-field" maxlength="300" placeholder="Kurz beschreiben, was neu ist (optional)…">
-
-        <label for="add-version-mode" class="field-label">Suno-Version (bei Suno gibt es ja immer 2 Versionen):</label>
-        <select id="add-version-mode" class="input-field">
-          <option value="single" selected>Einzelversion (ohne Versionsnummer)</option>
-          <option value="v1">Version 1 (Suno Take 1)</option>
-          <option value="v2">Version 2 (Suno Take 2)</option>
-          <option value="both">Beide Versionen (Version 1 &amp; Version 2 zum Vergleichen)</option>
-        </select>
-
-        <div id="audio-file-group">
-          <label for="add-file" class="field-label" id="lbl-audio-file">Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):</label>
-          <input id="add-file" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
-        </div>
-
-        <div id="suno-link-group">
-          <label for="add-suno-url" class="field-label" id="lbl-suno-url">Optionaler Suno-Link (https://suno.com/song/…):</label>
-          <input id="add-suno-url" type="url" class="input-field" placeholder="https://suno.com/song/...">
-        </div>
-
-        <div id="version2-group" hidden>
-          <div id="audio-file-2-group" hidden>
-            <label for="add-file-2" class="field-label">Audiodatei Version 2 (.mp3, .wav, .m4a, .ogg):</label>
-            <input id="add-file-2" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
+          <div id="audio-file-group" hidden>
+            <label for="add-file" class="field-label" id="lbl-audio-file">Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):</label>
+            <input id="add-file" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
           </div>
-          <div id="suno-link-2-group">
-            <label for="add-suno-url-2" class="field-label" id="lbl-suno-url-2">Suno-Link Version 2 (https://suno.com/song/…):</label>
-            <input id="add-suno-url-2" type="url" class="input-field" placeholder="https://suno.com/song/...">
-          </div>
-        </div>
 
-        <label for="add-lyrics" class="field-label">Optionaler Liedtext / Lyrics (wird auf Android zum Mitlesen &amp; Vorlesen angezeigt):</label>
-        <textarea id="add-lyrics" class="input-field textarea-field" rows="6" placeholder="[Strophe 1]&#10;Text hier einfügen…"></textarea>
+          <div id="suno-link-group">
+            <label for="add-suno-url" class="field-label" id="lbl-suno-url">Öffentlicher Suno-Link (https://suno.com/song/…):</label>
+            <input id="add-suno-url" type="url" class="input-field" placeholder="https://suno.com/song/...">
+          </div>
+        </fieldset>
+
+        <details id="more-add-options" class="more-options">
+          <summary class="more-options-summary">2. Weitere Optionen (Suno Version 1 &amp; 2, Kategorie, Status, Liedtext)</summary>
+          <div class="more-options-body">
+            <label for="add-version-mode" class="field-label">Suno-Version (bei Suno gibt es ja immer 2 Versionen):</label>
+            <select id="add-version-mode" class="input-field">
+              <option value="single" selected>Einzelversion (ohne Versionsnummer)</option>
+              <option value="v1">Version 1 (Suno Take 1)</option>
+              <option value="v2">Version 2 (Suno Take 2)</option>
+              <option value="both">Beide Versionen (Version 1 &amp; Version 2 zum Vergleichen)</option>
+            </select>
+
+            <div id="version2-group" hidden>
+              <div id="audio-file-2-group" hidden>
+                <label for="add-file-2" class="field-label">Audiodatei Version 2 (.mp3, .wav, .m4a, .ogg):</label>
+                <input id="add-file-2" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
+              </div>
+              <div id="suno-link-2-group">
+                <label for="add-suno-url-2" class="field-label" id="lbl-suno-url-2">Suno-Link Version 2 (https://suno.com/song/…):</label>
+                <input id="add-suno-url-2" type="url" class="input-field" placeholder="https://suno.com/song/...">
+              </div>
+            </div>
+
+            <label for="add-category" class="field-label">Kategorie / Playlist (auswählen oder eigene eintippen):</label>
+            <input id="add-category" type="text" class="input-field" list="category-suggestions" value="Sonstiges" placeholder="z. B. Weihnachten, Fertige Hits, Noch in Arbeit…">
+            <datalist id="category-suggestions">
+              <option value="Weihnachten"></option>
+              <option value="Shanty &amp; Meer"></option>
+              <option value="Party &amp; Spaß"></option>
+              <option value="Fußball / BVB"></option>
+              <option value="Fertige Hits"></option>
+              <option value="Noch in Arbeit"></option>
+              <option value="Sonstiges"></option>
+            </datalist>
+
+            <label for="add-revision-status" class="field-label">Bearbeitungs-Status:</label>
+            <select id="add-revision-status" class="input-field">
+              <option value="" selected>Normal</option>
+              <option value="wip">🛠️ In Arbeit</option>
+              <option value="revised">🆕 Überarbeitet – bitte nochmal anhören</option>
+              <option value="final">✅ Fertig</option>
+            </select>
+
+            <label for="add-revision-note" class="field-label">Optionale Änderungsnotiz (z. B. „Refrain lauter gemacht“):</label>
+            <input id="add-revision-note" type="text" class="input-field" maxlength="300" placeholder="Kurz beschreiben, was neu ist (optional)…">
+
+            <label for="add-lyrics" class="field-label">Optionaler Liedtext / Lyrics (wird auf Android zum Mitlesen &amp; Vorlesen angezeigt):</label>
+            <textarea id="add-lyrics" class="input-field textarea-field" rows="6" placeholder="[Strophe 1]&#10;Text hier einfügen…"></textarea>
+          </div>
+        </details>
 
         <button id="btn-submit-song" type="submit" class="btn btn-primary">📤 Lied jetzt veröffentlichen</button>
       </form>
@@ -127,7 +149,7 @@
     <!-- TAB 3: GITHUB-VERBINDUNG -->
     <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <h2>⚙️ GitHub-Verbindung (nur lokal auf deinem PC)</h2>
-      <p class="hint">Damit du Lieder hinzufügen und entfernen kannst, gib hier einmalig dein persönliches GitHub-Token (mit Berechtigung <code>repo</code> / Contents &amp; Releases) ein. Das Token bleibt <strong>ausschließlich lokal</strong> auf diesem PC gespeichert – die Android-App benötigt kein Token und keine Anmeldung!</p>
+      <p class="hint">Damit du Lieder hinzufügen, bearbeiten und entfernen kannst, gib hier einmalig dein persönliches GitHub-Token ein. Das Token bleibt <strong>ausschließlich lokal</strong> auf diesem PC gespeichert – die Android-App benötigt kein Token und keine Anmeldung!</p>
 
       <form id="form-settings" class="card-form">
         <label for="cfg-repo" class="field-label">GitHub-Repository:</label>

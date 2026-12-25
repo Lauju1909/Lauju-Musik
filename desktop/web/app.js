@@ -2,8 +2,12 @@ const AUTH_TOKEN = window.__AUTH_TOKEN__ || "";
 let catalog = { appTitle: "Lauju Musik", songs: [] };
 let feedbackMap = {};
 let activeFilter = "all";
+let searchQuery = "";
+let openManageSongId = null;
 let editingSongId = null;
 let openLyricsSongId = null;
+const FONT_MODES = ["normal", "large", "xlarge"];
+let fontModeIndex = 0;
 const DEFAULT_CATEGORIES = ["Weihnachten", "Shanty & Meer", "Party & Spaß", "Fußball / BVB", "Fertige Hits", "Noch in Arbeit", "Sonstiges"];
 
 const $ = (id) => document.getElementById(id);
@@ -111,22 +115,27 @@ function renderSongs() {
   updateCategoryDatalist();
   const listEl = $("song-list");
   const allSongs = catalog.songs || [];
+  const q = searchQuery.trim().toLowerCase();
   const songs = allSongs.filter(s => {
     const fb = feedbackMap[s.id] || { listened: false, rating: "none", comment: "" };
-    if (activeFilter === "improve") return fb.rating === "improve";
-    if (activeFilter === "revised") return s.revisionStatus === "revised";
-    if (activeFilter === "super") return fb.rating === "super";
-    if (activeFilter === "listened") return fb.listened;
-    if (activeFilter === "unlistened") return !fb.listened;
+    if (activeFilter === "improve" && fb.rating !== "improve") return false;
+    if (activeFilter === "revised" && s.revisionStatus !== "revised") return false;
+    if (activeFilter === "super" && fb.rating !== "super") return false;
+    if (activeFilter === "listened" && !fb.listened) return false;
+    if (activeFilter === "unlistened" && fb.listened) return false;
+    if (q) {
+      const hay = `${s.title || ""} ${s.category || ""} ${s.lyrics || ""} ${fb.comment || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
 
   if (allSongs.length === 0) {
-    listEl.innerHTML = `<li class="empty-state">Noch keine Lieder vorhanden. Wechsle zu „2. Lied hinzufügen“, um dein erstes Lied hochzuladen!</li>`;
+    listEl.innerHTML = `<li class="empty-state">Noch keine Lieder vorhanden. Wechsle zu „2. Lied hinzufügen“, um dein erstes Lied hinzuzufügen!</li>`;
     return;
   }
   if (songs.length === 0) {
-    listEl.innerHTML = `<li class="empty-state">Keine Lieder in diesem Filter.</li>`;
+    listEl.innerHTML = `<li class="empty-state">Keine Lieder passen zu Filter oder Suche.</li>`;
     return;
   }
 
@@ -134,46 +143,54 @@ function renderSongs() {
     const fullIdx = allSongs.findIndex(x => x.id === song.id);
     const fb = feedbackMap[song.id] || { listened: false, rating: "none", preferredVersion: "", comment: "", updatedAt: 0 };
     const hasV2 = Boolean(song.audioUrl2 || song.sunoUrl2);
+    const isManageOpen = openManageSongId === song.id || editingSongId === song.id;
     const isEditing = editingSongId === song.id;
     const isLyricsOpen = openLyricsSongId === song.id;
     let fbClass = "";
     let fbText = "⚪ Noch nicht angehört – noch keine Rückmeldung.";
     const prefLabel = fb.preferredVersion === "v1"
-      ? " 🏆 Favorit: Version 1"
+      ? " · 🏆 Favorit: Version 1"
       : fb.preferredVersion === "v2"
-        ? " 🏆 Favorit: Version 2"
+        ? " · 🏆 Favorit: Version 2"
         : fb.preferredVersion === "both"
-          ? " 🏆 Favorit: Beide gut"
+          ? " · 🏆 Favorit: Beide gut"
           : "";
     if (fb.rating === "improve") {
       fbClass = " has-improve";
-      fbText = `💬 Verbesserungsvorschlag (angehört): ${fb.comment || "Ohne Text"}${prefLabel}`;
+      fbText = `💬 Verbesserungsvorschlag: ${fb.comment || "Ohne Text"}${prefLabel}`;
     } else if (fb.rating === "super") {
       fbClass = " has-super";
-      fbText = `⭐ War super (ohne Verbesserung) – bereits angehört!${prefLabel}`;
+      fbText = `⭐ War super (ohne Verbesserung)${prefLabel}`;
     } else if (fb.preferredVersion) {
       fbClass = " has-super";
-      fbText = `🎧 Angehört –${prefLabel}`;
+      fbText = `🎧 Angehört${prefLabel}`;
     } else if (fb.listened) {
-      fbText = "🎧 Bereits angehört (noch keine Bewertung abgegeben).";
+      fbText = "🎧 Bereits angehört (noch keine Bewertung).";
     }
+
+    const metaParts = [song.category || "Sonstiges"];
+    if (song.versionLabel) metaParts.push(song.versionLabel);
+    if (song.revisionStatus === "wip") metaParts.push("🛠️ In Arbeit");
+    if (song.revisionStatus === "revised") metaParts.push("🆕 Überarbeitet");
+    if (song.revisionStatus === "final") metaParts.push("✅ Fertig");
+    metaParts.push(song.audioUrl ? "🎵 MP3/Audio" : "🌐 Suno-Player");
+    if (song.lyrics) metaParts.push("📜 Mit Liedtext");
 
     const playBtn = song.audioUrl
       ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}" data-variant="1">${hasV2 ? "▶ Version 1 anhören" : "▶ Anhören"}</button>`
-      : "";
+      : (song.sunoUrl ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + (hasV2 ? " (Version 1)" : ""))}" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "▶ Version 1 anhören" : "▶ Direkt anhören"}</button>` : "");
     const playBtn2 = song.audioUrl2
       ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}" data-variant="2">▶ Version 2 anhören</button>`
+      : (song.sunoUrl2 ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + " (Version 2)")}" data-url="${escapeHTML(song.sunoUrl2)}">▶ Version 2 anhören</button>` : "");
+
+    const openSunoBtn = song.sunoUrl
+      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "🌐 Version 1 im Browser" : "🌐 Auf Suno öffnen"}</button>`
       : "";
-    const sunoBtn = song.sunoUrl
-      ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + (hasV2 ? " (Version 1)" : ""))}" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "▶ Version 1 direkt anhören" : "▶ Direkt anhören (ohne Login)"}</button>
-         <button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "🌐 Version 1 auf Suno" : "🌐 Auf Suno öffnen"}</button>`
-      : "";
-    const sunoBtn2 = song.sunoUrl2
-      ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + " (Version 2)")}" data-url="${escapeHTML(song.sunoUrl2)}">▶ Version 2 direkt anhören</button>
-         <button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 auf Suno</button>`
+    const openSunoBtn2 = song.sunoUrl2
+      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 im Browser</button>`
       : "";
     const lyricsBtn = song.lyrics
-      ? `<button type="button" class="btn btn-secondary btn-toggle-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${isLyricsOpen ? "📜 Liedtext ausblenden" : "📜 Liedtext anzeigen"}</button>`
+      ? `<button type="button" class="btn btn-secondary btn-toggle-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${isLyricsOpen ? "📜 Text ausblenden" : "📜 Liedtext"}</button>`
       : "";
 
     const revNoteHtml = song.revisionNote
@@ -229,21 +246,23 @@ function renderSongs() {
       </form>
     ` : "";
 
+    const manageDrawerHtml = isManageOpen ? `
+      <div class="manage-drawer" role="region" aria-label="Verwaltung für ${escapeHTML(song.title)}">
+        <button type="button" class="btn btn-secondary btn-edit-song" data-id="${escapeHTML(song.id)}" aria-expanded="${isEditing ? "true" : "false"}">${isEditing ? "✖ Bearbeiten schließen" : "✏️ Bearbeiten"}</button>
+        <button type="button" class="btn btn-secondary btn-mark-revised" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🆕 Als überarbeitet markieren</button>
+        <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="up" aria-label="${escapeHTML(song.title)} nach oben verschieben"${fullIdx <= 0 ? " disabled" : ""}>⬆️ Hoch</button>
+        <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="down" aria-label="${escapeHTML(song.title)} nach unten verschieben"${fullIdx >= allSongs.length - 1 ? " disabled" : ""}>⬇️ Runter</button>
+        ${openSunoBtn}
+        ${openSunoBtn2}
+        <button type="button" class="btn btn-danger btn-delete-song" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🗑️ Entfernen</button>
+      </div>
+    ` : "";
+
     return `
-      <li class="song-card">
-        <h3 class="song-title">${escapeHTML(song.title)}</h3>
-        <div class="song-meta">
-          <span class="badge">${escapeHTML(song.category || "Sonstiges")}</span>
-          ${song.versionLabel ? `<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>` : ""}
-          ${getRevisionBadgeHtml(song.revisionStatus || "")}
-          <span class="badge">${song.audioUrl ? "🎵 Volle Länge (MP3/Audio)" : "🌐 Öffentlicher Suno-Link"}</span>
-          ${song.lyrics ? `<span class="badge">📜 Mit Liedtext</span>` : ""}
-          ${fb.listened ? `<span class="badge badge-success">🎧 Angehört</span>` : `<span class="badge">⚪ Neu</span>`}
-          ${fb.preferredVersion === "v1" ? `<span class="badge badge-success">🏆 Favorit: Version 1</span>` : ""}
-          ${fb.preferredVersion === "v2" ? `<span class="badge badge-success">🏆 Favorit: Version 2</span>` : ""}
-          ${fb.preferredVersion === "both" ? `<span class="badge badge-success">🏆 Favorit: Beide gut</span>` : ""}
-          ${fb.rating === "super" ? `<span class="badge badge-success">⭐ War super</span>` : ""}
-          ${fb.rating === "improve" ? `<span class="badge badge-warn">💬 Verbesserung</span>` : ""}
+      <li class="song-card${song.revisionStatus === "revised" ? " revised" : ""}">
+        <div class="song-header">
+          <h3 class="song-title">${escapeHTML(song.title)}</h3>
+          <p class="song-summary-line">${escapeHTML(metaParts.join(" · "))}</p>
         </div>
         ${revNoteHtml}
         <div class="feedback-panel${fbClass}">
@@ -252,20 +271,28 @@ function renderSongs() {
         <div class="btn-row">
           ${playBtn}
           ${playBtn2}
-          ${sunoBtn}
-          ${sunoBtn2}
           ${lyricsBtn}
-          <button type="button" class="btn btn-secondary btn-edit-song" data-id="${escapeHTML(song.id)}" aria-expanded="${isEditing ? "true" : "false"}">${isEditing ? "✖ Bearbeiten schließen" : "✏️ Bearbeiten"}</button>
-          <button type="button" class="btn btn-secondary btn-mark-revised" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🆕 Als überarbeitet markieren</button>
-          <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="up" aria-label="${escapeHTML(song.title)} nach oben verschieben"${fullIdx <= 0 ? " disabled" : ""}>⬆️ Hoch</button>
-          <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="down" aria-label="${escapeHTML(song.title)} nach unten verschieben"${fullIdx >= allSongs.length - 1 ? " disabled" : ""}>⬇️ Runter</button>
-          <button type="button" class="btn btn-danger btn-delete-song" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🗑️ Entfernen</button>
+          <button type="button" class="btn btn-secondary btn-toggle-manage" data-id="${escapeHTML(song.id)}" aria-expanded="${isManageOpen ? "true" : "false"}">${isManageOpen ? "✖ Verwalten schließen" : "🛠️ Verwalten"}</button>
         </div>
+        ${manageDrawerHtml}
         ${lyricsHtml}
         ${editPanelHtml}
       </li>
     `;
   }).join("");
+
+  listEl.querySelectorAll(".btn-toggle-manage").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sid = btn.getAttribute("data-id");
+      if (openManageSongId === sid) {
+        openManageSongId = null;
+        if (editingSongId === sid) editingSongId = null;
+      } else {
+        openManageSongId = sid;
+      }
+      renderSongs();
+    });
+  });
 
   listEl.querySelectorAll(".btn-play-desktop").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -275,6 +302,9 @@ function renderSongs() {
       const src = variant === 2 ? (song && song.audioUrl2) : (song && song.audioUrl);
       if (!song || !src) return;
       const label = (song.audioUrl2 || song.sunoUrl2) ? `${song.title} (Version ${variant})` : song.title;
+      $("mini-player").hidden = false;
+      $("desktop-suno-embed").innerHTML = "";
+      $("desktop-audio").hidden = false;
       $("player-title").textContent = `Spielt: ${label}`;
       const audio = $("desktop-audio");
       audio.src = src;
@@ -294,15 +324,10 @@ function renderSongs() {
       }
       const audio = $("desktop-audio");
       if (audio && !audio.paused) audio.pause();
-      $("player-title").textContent = `Eingebetteter Player: ${title}`;
-      let wrap = $("desktop-suno-embed");
-      if (!wrap) {
-        wrap = document.createElement("div");
-        wrap.id = "desktop-suno-embed";
-        wrap.style.marginTop = "10px";
-        $("desktop-audio").parentElement.appendChild(wrap);
-      }
-      wrap.innerHTML = `<iframe src="${escapeHTML(embedUrl)}" title="${escapeHTML(title)}" allow="autoplay; encrypted-media" style="width:100%;height:240px;border:0;border-radius:10px;background:#000;"></iframe>`;
+      audio.hidden = true;
+      $("mini-player").hidden = false;
+      $("player-title").textContent = `Player: ${title}`;
+      $("desktop-suno-embed").innerHTML = `<iframe src="${escapeHTML(embedUrl)}" title="${escapeHTML(title)}" allow="autoplay; encrypted-media" style="width:100%;height:240px;border:0;border-radius:10px;background:#000;margin-top:8px;"></iframe>`;
       announce(`Player für ${title} geöffnet.`);
     });
   });
@@ -494,6 +519,33 @@ function init() {
   });
 
   $("btn-refresh-all").addEventListener("click", refreshAll);
+  if ($("btn-fontsize")) {
+    $("btn-fontsize").addEventListener("click", () => {
+      fontModeIndex = (fontModeIndex + 1) % FONT_MODES.length;
+      const mode = FONT_MODES[fontModeIndex];
+      document.body.classList.remove("font-large", "font-xlarge");
+      if (mode === "large") document.body.classList.add("font-large");
+      if (mode === "xlarge") document.body.classList.add("font-xlarge");
+      const label = mode === "large" ? "🔠 Schrift: Groß" : mode === "xlarge" ? "🔠 Schrift: Sehr groß" : "🔠 Schrift: Normal";
+      $("btn-fontsize").textContent = label;
+      announce(label);
+    });
+  }
+  if ($("desktop-search")) {
+    $("desktop-search").addEventListener("input", (e) => {
+      searchQuery = e.target.value || "";
+      renderSongs();
+    });
+  }
+  if ($("btn-close-player")) {
+    $("btn-close-player").addEventListener("click", () => {
+      const audio = $("desktop-audio");
+      if (audio && !audio.paused) audio.pause();
+      $("desktop-suno-embed").innerHTML = "";
+      $("mini-player").hidden = true;
+      announce("Player geschlossen.");
+    });
+  }
   $("btn-contrast").addEventListener("click", () => {
     const on = document.body.classList.toggle("high-contrast");
     $("btn-contrast").setAttribute("aria-pressed", on ? "true" : "false");
