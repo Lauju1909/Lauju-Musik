@@ -1,4 +1,4 @@
-__version__ = "1.0.4"
+__version__ = "1.0.5"
 APP_NAME = "Lauju Musik"
 GITHUB_REPO = "Lauju1909/Lauju-Musik"
 CATALOG_RELEASE_TAG = "music-catalog"
