@@ -7,6 +7,8 @@ const STORAGE_FEEDBACK_KEY = "lauju_musik_feedback_v1";
 const STORAGE_LANG_KEY = "lauju_musik_lang_v1";
 const STORAGE_CONTRAST_KEY = "lauju_musik_contrast_v1";
 const STORAGE_FONT_KEY = "lauju_musik_font_v1";
+const STORAGE_NOTIFY_KEY = "lauju_musik_notify_v1";
+const STORAGE_KNOWN_SONGS_KEY = "lauju_musik_known_songs_v1";
 const AUDIO_CACHE_NAME = "lauju-musik-audio-v1";
 
 const I18N = {
@@ -15,6 +17,12 @@ const I18N = {
     skipToSongs: "Direkt zu den Liedern springen",
     refresh: "🔄 Aktualisieren",
     options: "⚙️ Optionen",
+    notifyOn: "🔔 Benachrichtigungen: An",
+    notifyOff: "🔕 Benachrichtigungen: Aus",
+    notifyEnabledMsg: "Benachrichtigungen für neue & unangehörte Lieder aktiviert.",
+    notifyDisabledMsg: "Benachrichtigungen ausgeschaltet.",
+    newSongNotifTitle: "Neues Lied in Lauju Musik",
+    newSongNotifBody: (title) => `„${title}“ ist neu angekommen!`,
     contrast: "🌓 Kontrast",
     fontNormal: "🔠 Schrift: Normal",
     fontLarge: "🔠 Schrift: Groß",
@@ -108,6 +116,12 @@ const I18N = {
     skipToSongs: "Skip directly to songs",
     refresh: "🔄 Refresh",
     options: "⚙️ Options",
+    notifyOn: "🔔 Notifications: On",
+    notifyOff: "🔕 Notifications: Off",
+    notifyEnabledMsg: "Notifications for new & unlistened songs enabled.",
+    notifyDisabledMsg: "Notifications turned off.",
+    newSongNotifTitle: "New song in Lauju Musik",
+    newSongNotifBody: (title) => `"${title}" just arrived!`,
     contrast: "🌓 Contrast",
     fontNormal: "🔠 Text: Normal",
     fontLarge: "🔠 Text: Large",
@@ -311,6 +325,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   let activeSunoEmbed = null;
   const FONT_MODES = ["normal", "large", "xlarge"];
   let fontModeIndex = Math.max(0, FONT_MODES.indexOf(localStorage.getItem(STORAGE_FONT_KEY) || "normal"));
+  let notifyEnabled = localStorage.getItem(STORAGE_NOTIFY_KEY) !== "false";
   let activeCategory = "__ALL__";
   let searchQuery = "";
   let currentSongIndex = -1;
@@ -361,6 +376,59 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     } catch (e) {}
   }
 
+  function syncNativeNotificationState(checkForNewSongs = false) {
+    const songIds = (catalog.songs || []).map(s => s.id).filter(Boolean);
+    const listenedIds = Object.values(feedbackMap || {})
+      .filter(f => f && f.listened && f.songId)
+      .map(f => f.songId);
+
+    let prevKnown = [];
+    try {
+      prevKnown = JSON.parse(localStorage.getItem(STORAGE_KNOWN_SONGS_KEY) || "[]") || [];
+    } catch (e) { prevKnown = []; }
+
+    if (checkForNewSongs && prevKnown.length > 0 && notifyEnabled) {
+      const prevSet = new Set(prevKnown);
+      const newlyArrived = (catalog.songs || []).filter(s => s.id && !prevSet.has(s.id));
+      if (newlyArrived.length > 0) {
+        const firstTitle = newlyArrived[0].title;
+        if (window.LaujuNativeNotify && typeof window.LaujuNativeNotify.notifyNow === "function") {
+          try {
+            window.LaujuNativeNotify.notifyNow(
+              t("newSongNotifTitle"),
+              t("newSongNotifBody", firstTitle),
+              false
+            );
+          } catch (e) {}
+        }
+        announce(t("newSongNotifBody", firstTitle));
+      }
+    }
+
+    const mergedKnown = Array.from(new Set(prevKnown.concat(songIds)));
+    try {
+      localStorage.setItem(STORAGE_KNOWN_SONGS_KEY, JSON.stringify(mergedKnown));
+    } catch (e) {}
+
+    if (window.LaujuNativeNotify && typeof window.LaujuNativeNotify.syncState === "function") {
+      try {
+        window.LaujuNativeNotify.syncState(
+          JSON.stringify(mergedKnown),
+          JSON.stringify(listenedIds),
+          Boolean(notifyEnabled),
+          currentLang
+        );
+      } catch (e) {}
+    }
+  }
+
+  function updateNotifyButton() {
+    const btn = $("btn-notify");
+    if (!btn) return;
+    btn.textContent = notifyEnabled ? t("notifyOn") : t("notifyOff");
+    btn.setAttribute("aria-pressed", notifyEnabled ? "true" : "false");
+  }
+
   async function submitFeedback(songId, patch, toastMsg) {
     const prev = feedbackMap[songId] || { songId, listened: false, rating: "none", preferredVersion: "", comment: "", updatedAt: 0 };
     const next = {
@@ -373,6 +441,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     };
     feedbackMap[songId] = next;
     saveLocalFeedback();
+    syncNativeNotificationState(false);
     renderSongs();
 
     if (window.LaujuFeedbackSync && typeof window.LaujuFeedbackSync.publishSongFeedback === "function") {
@@ -403,6 +472,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
       }
       if (changed) {
         saveLocalFeedback();
+        syncNativeNotificationState(false);
         renderSongs();
       }
     } catch (e) {}
@@ -433,8 +503,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     $("songs-heading").textContent = t("songsHeading");
     $("btn-auto-next").textContent = autoNext ? t("autoNextOn") : t("autoNextOff");
     applyFontScale();
+    updateNotifyButton();
     updateSpeedButton();
     updateSleepButton();
+    syncNativeNotificationState(false);
     if (currentSongIndex < 0) {
       $("now-playing-title").textContent = t("nothingPlaying");
       $("now-playing-meta").textContent = t("tapAbove");
@@ -1051,6 +1123,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         await refreshCachedUrlSet();
         renderCategories();
         renderSongs();
+        syncNativeNotificationState(true);
         setStatus(t("loadedCount", catalog.songs.length));
         syncFeedbackFromCloud();
         return;
@@ -1089,6 +1162,18 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         const willOpen = drawer.hidden;
         drawer.hidden = !willOpen;
         $("btn-options").setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+    }
+    if ($("btn-notify")) {
+      $("btn-notify").addEventListener("click", () => {
+        notifyEnabled = !notifyEnabled;
+        localStorage.setItem(STORAGE_NOTIFY_KEY, String(notifyEnabled));
+        updateNotifyButton();
+        if (notifyEnabled && window.LaujuNativeNotify && typeof window.LaujuNativeNotify.requestPermission === "function") {
+          try { window.LaujuNativeNotify.requestPermission(); } catch (e) {}
+        }
+        syncNativeNotificationState(false);
+        announce(notifyEnabled ? t("notifyEnabledMsg") : t("notifyDisabledMsg"));
       });
     }
     if ($("btn-fontsize")) {
