@@ -11,7 +11,12 @@ console.log("✓ 1. HTML/XSS escaping verified");
 assert.strictEqual(app.isSafeHttpsUrl("https://github.com/Lauju1909/Lauju-Musik/releases/download/music-catalog/test.mp3"), true);
 assert.strictEqual(app.isSafeHttpsUrl("http://insecure.example.com/a.mp3"), false);
 assert.strictEqual(app.isSafeHttpsUrl("javascript:alert(1)"), false);
-console.log("✓ 2. Strict HTTPS URL validation verified");
+assert.strictEqual(
+  app.getSunoEmbedUrl("https://suno.com/song/36647c61-7578-427f-a7eb-74651958efbc"),
+  "https://suno.com/embed/36647c61-7578-427f-a7eb-74651958efbc"
+);
+assert.strictEqual(app.getSunoEmbedUrl("https://evil.example.com/song/36647c61-7578-427f-a7eb-74651958efbc"), "");
+console.log("✓ 2. Strict HTTPS URL & official Suno embed URL validation verified");
 
 assert.strictEqual(app.detectInitialLanguage("de-DE", null), "de");
 assert.strictEqual(app.detectInitialLanguage("en-US", null), "en");

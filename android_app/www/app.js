@@ -48,9 +48,11 @@ const I18N = {
     pause: "⏸ Pause",
     playV1: "▶ Version 1",
     playV2: "▶ Version 2",
-    openSuno: "🌐 Auf Suno öffnen",
-    openSunoV1: "🌐 Version 1 auf Suno",
-    openSunoV2: "🌐 Version 2 auf Suno",
+    openSuno: "▶ Direkt anhören (ohne Anmeldung)",
+    openSunoV1: "▶ Version 1 anhören",
+    openSunoV2: "▶ Version 2 anhören",
+    closeEmbed: "⏹️ Player schließen",
+    embedOpened: (t) => `Player für ${t} geöffnet. Tippe im Player auf Play.`,
     saveOffline: "💾 Offline speichern",
     savedOffline: "✅ Offline bereit",
     savingOffline: "⏳ Speichere…",
@@ -132,9 +134,11 @@ const I18N = {
     pause: "⏸ Pause",
     playV1: "▶ Version 1",
     playV2: "▶ Version 2",
-    openSuno: "🌐 Open on Suno",
-    openSunoV1: "🌐 Version 1 on Suno",
-    openSunoV2: "🌐 Version 2 on Suno",
+    openSuno: "▶ Play directly (no login)",
+    openSunoV1: "▶ Play Version 1",
+    openSunoV2: "▶ Play Version 2",
+    closeEmbed: "⏹️ Close player",
+    embedOpened: (t) => `Opened player for ${t}. Tap play inside the player.`,
     saveOffline: "💾 Save offline",
     savedOffline: "✅ Saved offline",
     savingOffline: "⏳ Saving…",
@@ -196,6 +200,20 @@ function isSafeHttpsUrl(rawUrl) {
     return parsed.protocol === "https:";
   } catch (e) {
     return false;
+  }
+}
+
+function getSunoEmbedUrl(rawUrl) {
+  if (!isSafeHttpsUrl(rawUrl)) return "";
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "suno.com" && !host.endsWith(".suno.com")) return "";
+    const m = parsed.pathname.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    if (!m) return "";
+    return `https://suno.com/embed/${m[1].toLowerCase()}`;
+  } catch (e) {
+    return "";
   }
 }
 
@@ -274,6 +292,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   let feedbackMap = {};
   let openImproveSongId = null;
   let openLyricsSongId = null;
+  let activeSunoEmbed = null;
   let activeCategory = "__ALL__";
   let searchQuery = "";
   let currentSongIndex = -1;
@@ -623,6 +642,14 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         ? `<pre class="lyrics-box" aria-label="${escapeHTML(song.title)} Lyrics">${escapeHTML(song.lyrics)}</pre>`
         : "";
 
+      const isEmbedOpen = activeSunoEmbed && activeSunoEmbed.songId === song.id;
+      const sunoEmbedHtml = isEmbedOpen ? `
+        <div class="suno-embed-wrap" role="region" aria-label="${escapeHTML(activeSunoEmbed.title)}">
+          <iframe class="suno-embed-frame" src="${escapeHTML(activeSunoEmbed.embedUrl)}" title="${escapeHTML(activeSunoEmbed.title)}" allow="autoplay; encrypted-media; clipboard-write" loading="eager"></iframe>
+          <button type="button" class="btn btn-secondary btn-close-embed">${escapeHTML(t("closeEmbed"))}</button>
+        </div>
+      ` : "";
+
       const versionVoteHtml = song.hasVersion2 ? `
         <p class="feedback-heading">${escapeHTML(t("versionVoteHeading"))}</p>
         <div class="feedback-actions">
@@ -670,6 +697,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
             ${lyricsBtn}
             ${offlineBtn}
           </div>
+          ${sunoEmbedHtml}
           ${lyricsBoxHtml}
           <div class="feedback-box" role="group" aria-label="${escapeHTML(t("feedbackHeading"))} ${escapeHTML(song.title)}">
             ${versionVoteHtml}
@@ -701,10 +729,28 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         const variant = parseInt(btn.getAttribute("data-variant") || "1", 10);
         const song = catalog.songs[idx];
         const targetUrl = variant === 2 ? song && song.sunoUrl2 : song && song.sunoUrl;
-        if (song && isSafeHttpsUrl(targetUrl)) {
-          submitFeedback(song.id, { listened: true }, null);
+        if (!song || !isSafeHttpsUrl(targetUrl)) return;
+        const embedUrl = getSunoEmbedUrl(targetUrl);
+        const audioEl = $("audio-player");
+        if (audioEl && !audioEl.paused) audioEl.pause();
+        submitFeedback(song.id, { listened: true }, null);
+        if (embedUrl) {
+          const displayTitle = song.hasVersion2 ? `${song.title} (Version ${variant})` : song.title;
+          activeSunoEmbed = { songId: song.id, variant, title: displayTitle, embedUrl };
+          $("now-playing-title").textContent = displayTitle;
+          $("now-playing-meta").textContent = song.category;
+          announce(t("embedOpened", displayTitle));
+          renderSongs();
+        } else {
           window.open(targetUrl, "_blank", "noopener,noreferrer");
         }
+      });
+    });
+
+    listEl.querySelectorAll(".btn-close-embed").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeSunoEmbed = null;
+        renderSongs();
       });
     });
 
@@ -1060,6 +1106,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     escapeHTML,
     isSafeHttpsUrl,
+    getSunoEmbedUrl,
     detectInitialLanguage,
     sanitizeCatalog,
     formatTime,

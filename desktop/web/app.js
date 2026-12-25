@@ -76,6 +76,19 @@ function renderSummary() {
   `;
 }
 
+function getSunoEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== "https:" || (host !== "suno.com" && !host.endsWith(".suno.com"))) return "";
+    const m = parsed.pathname.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+    return m ? `https://suno.com/embed/${m[1].toLowerCase()}` : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 function updateCategoryDatalist() {
   const dl = $("category-suggestions");
   if (!dl) return;
@@ -152,10 +165,12 @@ function renderSongs() {
       ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}" data-variant="2">▶ Version 2 anhören</button>`
       : "";
     const sunoBtn = song.sunoUrl
-      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "🌐 Version 1 auf Suno" : "🌐 Auf Suno öffnen"}</button>`
+      ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + (hasV2 ? " (Version 1)" : ""))}" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "▶ Version 1 direkt anhören" : "▶ Direkt anhören (ohne Login)"}</button>
+         <button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "🌐 Version 1 auf Suno" : "🌐 Auf Suno öffnen"}</button>`
       : "";
     const sunoBtn2 = song.sunoUrl2
-      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 auf Suno</button>`
+      ? `<button type="button" class="btn btn-primary btn-embed-suno" data-title="${escapeHTML(song.title + " (Version 2)")}" data-url="${escapeHTML(song.sunoUrl2)}">▶ Version 2 direkt anhören</button>
+         <button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 auf Suno</button>`
       : "";
     const lyricsBtn = song.lyrics
       ? `<button type="button" class="btn btn-secondary btn-toggle-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${isLyricsOpen ? "📜 Liedtext ausblenden" : "📜 Liedtext anzeigen"}</button>`
@@ -265,6 +280,30 @@ function renderSongs() {
       audio.src = src;
       audio.play().catch(() => setStatus("Lied konnte nicht abgespielt werden."));
       announce(`Spielt ${label}`);
+    });
+  });
+
+  listEl.querySelectorAll(".btn-embed-suno").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const url = btn.getAttribute("data-url");
+      const title = btn.getAttribute("data-title") || "Lied";
+      const embedUrl = getSunoEmbedUrl(url);
+      if (!embedUrl) {
+        if (url && url.startsWith("https://")) window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const audio = $("desktop-audio");
+      if (audio && !audio.paused) audio.pause();
+      $("player-title").textContent = `Eingebetteter Player: ${title}`;
+      let wrap = $("desktop-suno-embed");
+      if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = "desktop-suno-embed";
+        wrap.style.marginTop = "10px";
+        $("desktop-audio").parentElement.appendChild(wrap);
+      }
+      wrap.innerHTML = `<iframe src="${escapeHTML(embedUrl)}" title="${escapeHTML(title)}" allow="autoplay; encrypted-media" style="width:100%;height:240px;border:0;border-radius:10px;background:#000;"></iframe>`;
+      announce(`Player für ${title} geöffnet.`);
     });
   });
 
