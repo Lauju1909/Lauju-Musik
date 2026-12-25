@@ -2,6 +2,9 @@ const AUTH_TOKEN = window.__AUTH_TOKEN__ || "";
 let catalog = { appTitle: "Lauju Musik", songs: [] };
 let feedbackMap = {};
 let activeFilter = "all";
+let editingSongId = null;
+let openLyricsSongId = null;
+const DEFAULT_CATEGORIES = ["Weihnachten", "Shanty & Meer", "Party & Spaß", "Fußball / BVB", "Fertige Hits", "Noch in Arbeit", "Sonstiges"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,19 +76,39 @@ function renderSummary() {
   `;
 }
 
+function updateCategoryDatalist() {
+  const dl = $("category-suggestions");
+  if (!dl) return;
+  const set = new Set(DEFAULT_CATEGORIES);
+  (catalog.songs || []).forEach(s => {
+    if (s && s.category && s.category.trim()) set.add(s.category.trim());
+  });
+  dl.innerHTML = Array.from(set).map(c => `<option value="${escapeHTML(c)}"></option>`).join("");
+}
+
+function getRevisionBadgeHtml(revStatus) {
+  if (revStatus === "wip") return `<span class="badge">🛠️ In Arbeit</span>`;
+  if (revStatus === "revised") return `<span class="badge badge-warn">🆕 Überarbeitet – bitte nochmal anhören</span>`;
+  if (revStatus === "final") return `<span class="badge badge-success">✅ Fertig</span>`;
+  return "";
+}
+
 function renderSongs() {
   renderSummary();
+  updateCategoryDatalist();
   const listEl = $("song-list");
-  const songs = (catalog.songs || []).filter(s => {
+  const allSongs = catalog.songs || [];
+  const songs = allSongs.filter(s => {
     const fb = feedbackMap[s.id] || { listened: false, rating: "none", comment: "" };
     if (activeFilter === "improve") return fb.rating === "improve";
+    if (activeFilter === "revised") return s.revisionStatus === "revised";
     if (activeFilter === "super") return fb.rating === "super";
     if (activeFilter === "listened") return fb.listened;
     if (activeFilter === "unlistened") return !fb.listened;
     return true;
   });
 
-  if ((catalog.songs || []).length === 0) {
+  if (allSongs.length === 0) {
     listEl.innerHTML = `<li class="empty-state">Noch keine Lieder vorhanden. Wechsle zu „2. Lied hinzufügen“, um dein erstes Lied hochzuladen!</li>`;
     return;
   }
@@ -95,8 +118,11 @@ function renderSongs() {
   }
 
   listEl.innerHTML = songs.map(song => {
+    const fullIdx = allSongs.findIndex(x => x.id === song.id);
     const fb = feedbackMap[song.id] || { listened: false, rating: "none", preferredVersion: "", comment: "", updatedAt: 0 };
     const hasV2 = Boolean(song.audioUrl2 || song.sunoUrl2);
+    const isEditing = editingSongId === song.id;
+    const isLyricsOpen = openLyricsSongId === song.id;
     let fbClass = "";
     let fbText = "⚪ Noch nicht angehört – noch keine Rückmeldung.";
     const prefLabel = fb.preferredVersion === "v1"
@@ -131,6 +157,62 @@ function renderSongs() {
     const sunoBtn2 = song.sunoUrl2
       ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 auf Suno</button>`
       : "";
+    const lyricsBtn = song.lyrics
+      ? `<button type="button" class="btn btn-secondary btn-toggle-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${isLyricsOpen ? "📜 Liedtext ausblenden" : "📜 Liedtext anzeigen"}</button>`
+      : "";
+
+    const revNoteHtml = song.revisionNote
+      ? `<div class="revision-banner">📝 Änderungsnotiz: ${escapeHTML(song.revisionNote)}</div>`
+      : "";
+    const lyricsHtml = (song.lyrics && isLyricsOpen)
+      ? `<pre class="lyrics-box" aria-label="Liedtext von ${escapeHTML(song.title)}">${escapeHTML(song.lyrics)}</pre>`
+      : "";
+
+    const curVMode = song.versionMode || (hasV2 ? "both" : "single");
+    const curRev = song.revisionStatus || "";
+    const editPanelHtml = isEditing ? `
+      <form class="edit-panel form-edit-song" data-id="${escapeHTML(song.id)}">
+        <strong>✏️ Lied bearbeiten</strong>
+        <label class="field-label" for="ed-title-${escapeHTML(song.id)}">Titel:</label>
+        <input id="ed-title-${escapeHTML(song.id)}" name="title" type="text" class="input-field" required value="${escapeHTML(song.title)}">
+
+        <label class="field-label" for="ed-cat-${escapeHTML(song.id)}">Kategorie / Playlist (auswählen oder eigene tippen):</label>
+        <input id="ed-cat-${escapeHTML(song.id)}" name="category" type="text" class="input-field" list="category-suggestions" value="${escapeHTML(song.category || "Sonstiges")}">
+
+        <label class="field-label" for="ed-vmode-${escapeHTML(song.id)}">Suno-Version:</label>
+        <select id="ed-vmode-${escapeHTML(song.id)}" name="versionMode" class="input-field">
+          <option value="single"${curVMode === "single" ? " selected" : ""}>Einzelversion</option>
+          <option value="v1"${curVMode === "v1" ? " selected" : ""}>Version 1 (Suno Take 1)</option>
+          <option value="v2"${curVMode === "v2" ? " selected" : ""}>Version 2 (Suno Take 2)</option>
+          <option value="both"${curVMode === "both" ? " selected" : ""}>Beide Versionen (Version 1 &amp; 2)</option>
+        </select>
+
+        <label class="field-label" for="ed-suno1-${escapeHTML(song.id)}">Suno-Link Version 1:</label>
+        <input id="ed-suno1-${escapeHTML(song.id)}" name="sunoUrl" type="url" class="input-field" value="${escapeHTML(song.sunoUrl || "")}" placeholder="https://suno.com/song/...">
+
+        <label class="field-label" for="ed-suno2-${escapeHTML(song.id)}">Suno-Link Version 2 (optional):</label>
+        <input id="ed-suno2-${escapeHTML(song.id)}" name="sunoUrl2" type="url" class="input-field" value="${escapeHTML(song.sunoUrl2 || "")}" placeholder="https://suno.com/song/...">
+
+        <label class="field-label" for="ed-rev-${escapeHTML(song.id)}">Bearbeitungs-Status:</label>
+        <select id="ed-rev-${escapeHTML(song.id)}" name="revisionStatus" class="input-field">
+          <option value=""${curRev === "" ? " selected" : ""}>Normal</option>
+          <option value="wip"${curRev === "wip" ? " selected" : ""}>🛠️ In Arbeit</option>
+          <option value="revised"${curRev === "revised" ? " selected" : ""}>🆕 Überarbeitet – bitte nochmal anhören</option>
+          <option value="final"${curRev === "final" ? " selected" : ""}>✅ Fertig</option>
+        </select>
+
+        <label class="field-label" for="ed-revnote-${escapeHTML(song.id)}">Änderungsnotiz:</label>
+        <input id="ed-revnote-${escapeHTML(song.id)}" name="revisionNote" type="text" class="input-field" maxlength="300" value="${escapeHTML(song.revisionNote || "")}" placeholder="z. B. Refrain etwas lauter, Ende ruhiger…">
+
+        <label class="field-label" for="ed-lyrics-${escapeHTML(song.id)}">Liedtext (Lyrics):</label>
+        <textarea id="ed-lyrics-${escapeHTML(song.id)}" name="lyrics" class="input-field textarea-field" rows="6">${escapeHTML(song.lyrics || "")}</textarea>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary">💾 Änderungen speichern</button>
+          <button type="button" class="btn btn-secondary btn-cancel-edit">Abbrechen</button>
+        </div>
+      </form>
+    ` : "";
 
     return `
       <li class="song-card">
@@ -138,7 +220,9 @@ function renderSongs() {
         <div class="song-meta">
           <span class="badge">${escapeHTML(song.category || "Sonstiges")}</span>
           ${song.versionLabel ? `<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>` : ""}
+          ${getRevisionBadgeHtml(song.revisionStatus || "")}
           <span class="badge">${song.audioUrl ? "🎵 Volle Länge (MP3/Audio)" : "🌐 Öffentlicher Suno-Link"}</span>
+          ${song.lyrics ? `<span class="badge">📜 Mit Liedtext</span>` : ""}
           ${fb.listened ? `<span class="badge badge-success">🎧 Angehört</span>` : `<span class="badge">⚪ Neu</span>`}
           ${fb.preferredVersion === "v1" ? `<span class="badge badge-success">🏆 Favorit: Version 1</span>` : ""}
           ${fb.preferredVersion === "v2" ? `<span class="badge badge-success">🏆 Favorit: Version 2</span>` : ""}
@@ -146,6 +230,7 @@ function renderSongs() {
           ${fb.rating === "super" ? `<span class="badge badge-success">⭐ War super</span>` : ""}
           ${fb.rating === "improve" ? `<span class="badge badge-warn">💬 Verbesserung</span>` : ""}
         </div>
+        ${revNoteHtml}
         <div class="feedback-panel${fbClass}">
           <strong>Rückmeldung:</strong> ${escapeHTML(fbText)}
         </div>
@@ -154,8 +239,15 @@ function renderSongs() {
           ${playBtn2}
           ${sunoBtn}
           ${sunoBtn2}
+          ${lyricsBtn}
+          <button type="button" class="btn btn-secondary btn-edit-song" data-id="${escapeHTML(song.id)}" aria-expanded="${isEditing ? "true" : "false"}">${isEditing ? "✖ Bearbeiten schließen" : "✏️ Bearbeiten"}</button>
+          <button type="button" class="btn btn-secondary btn-mark-revised" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🆕 Als überarbeitet markieren</button>
+          <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="up" aria-label="${escapeHTML(song.title)} nach oben verschieben"${fullIdx <= 0 ? " disabled" : ""}>⬆️ Hoch</button>
+          <button type="button" class="btn btn-secondary btn-reorder" data-id="${escapeHTML(song.id)}" data-dir="down" aria-label="${escapeHTML(song.title)} nach unten verschieben"${fullIdx >= allSongs.length - 1 ? " disabled" : ""}>⬇️ Runter</button>
           <button type="button" class="btn btn-danger btn-delete-song" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🗑️ Entfernen</button>
         </div>
+        ${lyricsHtml}
+        ${editPanelHtml}
       </li>
     `;
   }).join("");
@@ -180,6 +272,99 @@ function renderSongs() {
     btn.addEventListener("click", () => {
       const url = btn.getAttribute("data-url");
       if (url && url.startsWith("https://")) window.open(url, "_blank", "noopener,noreferrer");
+    });
+  });
+
+  listEl.querySelectorAll(".btn-toggle-lyrics").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sid = btn.getAttribute("data-id");
+      openLyricsSongId = openLyricsSongId === sid ? null : sid;
+      renderSongs();
+    });
+  });
+
+  listEl.querySelectorAll(".btn-edit-song").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const sid = btn.getAttribute("data-id");
+      editingSongId = editingSongId === sid ? null : sid;
+      renderSongs();
+      if (editingSongId) {
+        const inp = $(`ed-title-${sid}`);
+        if (inp) inp.focus();
+      }
+    });
+  });
+
+  listEl.querySelectorAll(".btn-cancel-edit").forEach(btn => {
+    btn.addEventListener("click", () => {
+      editingSongId = null;
+      renderSongs();
+    });
+  });
+
+  listEl.querySelectorAll(".form-edit-song").forEach(form => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sid = form.getAttribute("data-id");
+      const fd = new FormData(form);
+      setStatus("Speichere Änderungen auf GitHub…");
+      try {
+        const res = await apiPost("/api/songs/edit", {
+          id: sid,
+          title: String(fd.get("title") || "").trim(),
+          category: String(fd.get("category") || "Sonstiges").trim(),
+          versionMode: String(fd.get("versionMode") || "single"),
+          sunoUrl: String(fd.get("sunoUrl") || "").trim(),
+          sunoUrl2: String(fd.get("sunoUrl2") || "").trim(),
+          revisionStatus: String(fd.get("revisionStatus") || ""),
+          revisionNote: String(fd.get("revisionNote") || "").trim(),
+          lyrics: String(fd.get("lyrics") || "").trim()
+        });
+        catalog = res.catalog || catalog;
+        editingSongId = null;
+        renderSongs();
+        setStatus("✅ Änderungen wurden gespeichert und sind sofort in der Android-App sichtbar!");
+      } catch (err) {
+        setStatus(`❌ Fehler beim Speichern: ${err.message}`);
+      }
+    });
+  });
+
+  listEl.querySelectorAll(".btn-mark-revised").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const sid = btn.getAttribute("data-id");
+      const title = btn.getAttribute("data-title");
+      const note = prompt(`Optional: Kurze Notiz, was an „${title}“ überarbeitet wurde (leer lassen wenn nicht nötig):`, "");
+      if (note === null) return;
+      setStatus(`Markiere „${title}“ als überarbeitet…`);
+      try {
+        const res = await apiPost("/api/songs/edit", {
+          id: sid,
+          revisionStatus: "revised",
+          revisionNote: note.trim()
+        });
+        catalog = res.catalog || catalog;
+        renderSongs();
+        setStatus(`🆕 „${title}“ ist jetzt als überarbeitet markiert – auf Android ganz deutlich hervorgehoben!`);
+      } catch (err) {
+        setStatus(`❌ Fehler: ${err.message}`);
+      }
+    });
+  });
+
+  listEl.querySelectorAll(".btn-reorder").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const sid = btn.getAttribute("data-id");
+      const direction = btn.getAttribute("data-dir");
+      setStatus("Ändere Reihenfolge…");
+      try {
+        const res = await apiPost("/api/songs/reorder", { id: sid, direction });
+        catalog = res.catalog || catalog;
+        renderSongs();
+        setStatus("✅ Reihenfolge wurde aktualisiert.");
+      } catch (err) {
+        setStatus(`❌ Fehler beim Sortieren: ${err.message}`);
+      }
     });
   });
 
@@ -336,7 +521,10 @@ function init() {
     const versionMode = $("add-version-mode").value;
     const isBoth = versionMode === "both";
     const title = $("add-title").value.trim();
-    const category = $("add-category").value;
+    const category = ($("add-category").value || "").trim() || "Sonstiges";
+    const revisionStatus = $("add-revision-status").value || "";
+    const revisionNote = ($("add-revision-note").value || "").trim();
+    const lyrics = ($("add-lyrics").value || "").trim();
     const sunoUrl = $("add-suno-url").value.trim();
     const sunoUrl2 = isBoth ? $("add-suno-url-2").value.trim() : "";
     const btn = $("btn-submit-song");
@@ -345,7 +533,9 @@ function init() {
     try {
       if (mode === "suno") {
         setStatus(`Veröffentliche Suno-Link „${title}“…`);
-        const res = await apiPost("/api/songs/add-suno", { title, category, versionMode, sunoUrl, sunoUrl2 });
+        const res = await apiPost("/api/songs/add-suno", {
+          title, category, versionMode, revisionStatus, revisionNote, lyrics, sunoUrl, sunoUrl2
+        });
         catalog = res.catalog || catalog;
       } else {
         const file = $("add-file").files && $("add-file").files[0];
@@ -361,7 +551,7 @@ function init() {
         setStatus(`Lade „${title}“ hoch (WAV wird bei Bedarf in MP3 umgewandelt)…`);
         const [audioBase64, durationSec] = await Promise.all([readFileAsBase64(file), readAudioDuration(file)]);
         const res = await apiPost("/api/songs/add-audio", {
-          title, category, versionMode, sunoUrl, sunoUrl2,
+          title, category, versionMode, revisionStatus, revisionNote, lyrics, sunoUrl, sunoUrl2,
           filename: file.name, audioBase64, durationSec,
           filename2, audioBase64_2
         });

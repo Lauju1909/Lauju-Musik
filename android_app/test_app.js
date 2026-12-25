@@ -21,18 +21,22 @@ console.log("✓ 3. Automatic DE/EN language detection verified");
 const clean = app.sanitizeCatalog({
   appTitle: "Lauju Musik",
   songs: [
-    { id: "s1", title: "Weihnachtsmann", category: "Weihnachten", versionMode: "v1", versionLabel: "Version 1", audioUrl: "https://github.com/Lauju1909/Lauju-Musik/releases/download/music-catalog/s1.mp3", durationSec: 224 },
+    { id: "s1", title: "Weihnachtsmann", category: "Weihnachten", versionMode: "v1", versionLabel: "Version 1", revisionStatus: "revised", revisionNote: "Refrain lauter", lyrics: "[Strophe 1]\nHo ho ho", audioUrl: "https://github.com/Lauju1909/Lauju-Musik/releases/download/music-catalog/s1.mp3", durationSec: 224 },
     { id: "bad", title: "Evil", audioUrl: "javascript:alert(1)" },
-    { id: "s2", title: "Fernbedienung", category: "Party", versionMode: "both", versionLabel: "Version 1 & 2", sunoUrl: "https://suno.com/song/08d8a687-1714-4f38-9390-7cbff24c5410", sunoUrl2: "https://suno.com/song/36647c61-7578-427f-a7eb-74651958efbc" }
+    { id: "s2", title: "Fernbedienung", category: "Party", versionMode: "both", versionLabel: "Version 1 & 2", revisionStatus: "invalid_value", sunoUrl: "https://suno.com/song/08d8a687-1714-4f38-9390-7cbff24c5410", sunoUrl2: "https://suno.com/song/36647c61-7578-427f-a7eb-74651958efbc" }
   ]
 });
 assert.strictEqual(clean.songs.length, 2);
 assert.strictEqual(clean.songs[0].kind, "audio");
 assert.strictEqual(clean.songs[0].versionLabel, "Version 1");
+assert.strictEqual(clean.songs[0].revisionStatus, "revised");
+assert.strictEqual(clean.songs[0].revisionNote, "Refrain lauter");
+assert.strictEqual(clean.songs[0].lyrics, "[Strophe 1]\nHo ho ho");
 assert.strictEqual(clean.songs[1].kind, "suno");
 assert.strictEqual(clean.songs[1].hasVersion2, true);
+assert.strictEqual(clean.songs[1].revisionStatus, "");
 assert.strictEqual(clean.songs[1].sunoUrl2, "https://suno.com/song/36647c61-7578-427f-a7eb-74651958efbc");
-console.log("✓ 4. Catalog sanitization, Suno Version 1/2 & unsafe URL filtering verified");
+console.log("✓ 4. Catalog sanitization, Suno Version 1/2, lyrics, revision status & unsafe URL filtering verified");
 
 const fb1 = fbSync.sanitizeFeedbackEntry({ songId: "s1", listened: true, rating: "super", preferredVersion: "v2", comment: "" });
 assert.strictEqual(fb1.listened, true);

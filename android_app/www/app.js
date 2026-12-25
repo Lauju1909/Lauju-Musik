@@ -18,6 +18,27 @@ const I18N = {
     searchPlaceholder: "Titel oder Kategorie tippen…",
     songsHeading: "Lieder",
     allCategory: "Alle",
+    revisedFilter: "🆕 Überarbeitet",
+    badgeWip: "🛠️ In Arbeit",
+    badgeRevised: "🆕 Überarbeitet – bitte nochmal anhören",
+    badgeFinal: "✅ Fertig",
+    revisionNoteLabel: "Was ist neu:",
+    showLyrics: "📜 Liedtext anzeigen",
+    hideLyrics: "📜 Liedtext ausblenden",
+    btnInsertTime: (ts) => `⏱ Zeit einfügen ([${ts}])`,
+    timeInserted: (ts) => `Zeitstempel ${ts} eingefügt.`,
+    btnDictate: "🎤 Diktieren",
+    btnDictateStop: "⏹️ Aufnahme stoppen",
+    dictateListening: "Mikrofon aktiv – bitte jetzt deinen Vorschlag sprechen…",
+    dictateDone: "Diktat eingefügt.",
+    dictateUnsupported: "Direktes Diktieren wird auf diesem Gerät nicht unterstützt – nutze bitte das Mikrofon deiner Tastatur.",
+    speedLabel: (r) => `🎚️ Tempo: ${r}x`,
+    speedAnnounce: (r) => `Abspielgeschwindigkeit ${r}x`,
+    sleepOff: "⏰ Timer: Aus",
+    sleepLeft: (ts) => `⏰ Timer: ${ts}`,
+    sleepSet: (m) => `Sleep-Timer auf ${m} Minuten gestellt.`,
+    sleepCleared: "Sleep-Timer ausgeschaltet.",
+    sleepExpired: "Sleep-Timer abgelaufen – Wiedergabe pausiert.",
     loading: "Suche nach neuen Liedern…",
     loadedCount: (n) => `${n} Lied${n === 1 ? "" : "er"} bereit – einfach antippen zum Anhören.`,
     offlineFallback: (n) => `Offline-Modus: ${n} gespeicherte${n === 1 ? "s Lied" : " Lieder"} geladen.`,
@@ -81,6 +102,27 @@ const I18N = {
     searchPlaceholder: "Type title or category…",
     songsHeading: "Songs",
     allCategory: "All",
+    revisedFilter: "🆕 Revised",
+    badgeWip: "🛠️ In progress",
+    badgeRevised: "🆕 Revised – please listen again",
+    badgeFinal: "✅ Final",
+    revisionNoteLabel: "What changed:",
+    showLyrics: "📜 Show lyrics",
+    hideLyrics: "📜 Hide lyrics",
+    btnInsertTime: (ts) => `⏱ Insert time ([${ts}])`,
+    timeInserted: (ts) => `Inserted timestamp ${ts}.`,
+    btnDictate: "🎤 Dictate",
+    btnDictateStop: "⏹️ Stop recording",
+    dictateListening: "Microphone listening – speak your suggestion now…",
+    dictateDone: "Dictation added.",
+    dictateUnsupported: "Direct dictation is not supported on this device – please use your keyboard microphone.",
+    speedLabel: (r) => `🎚️ Speed: ${r}x`,
+    speedAnnounce: (r) => `Playback speed ${r}x`,
+    sleepOff: "⏰ Sleep: Off",
+    sleepLeft: (ts) => `⏰ Sleep: ${ts}`,
+    sleepSet: (m) => `Sleep timer set to ${m} minutes.`,
+    sleepCleared: "Sleep timer turned off.",
+    sleepExpired: "Sleep timer ended – playback paused.",
     loading: "Checking for new songs…",
     loadedCount: (n) => `${n} song${n === 1 ? "" : "s"} ready – tap any song to listen.`,
     offlineFallback: (n) => `Offline mode: loaded ${n} saved song${n === 1 ? "" : "s"}.`,
@@ -179,6 +221,9 @@ function sanitizeCatalog(raw) {
       ? s.versionMode
       : (hasVersion2 ? "both" : "single");
     const versionLabel = String(s.versionLabel || (hasVersion2 ? "Version 1 & 2" : "")).trim().slice(0, 40);
+    const revisionStatus = ["", "wip", "revised", "final"].includes(s.revisionStatus) ? s.revisionStatus : "";
+    const revisionNote = String(s.revisionNote || "").trim().slice(0, 300);
+    const lyrics = String(s.lyrics || "").trim().slice(0, 12000);
     cleaned.push({
       id: String(s.id || ("song_" + cleaned.length)).replace(/[^a-zA-Z0-9_-]/g, ""),
       title: String(s.title || "Unbenanntes Lied").trim().slice(0, 140),
@@ -191,6 +236,9 @@ function sanitizeCatalog(raw) {
       hasVersion2,
       versionMode,
       versionLabel,
+      revisionStatus,
+      revisionNote,
+      lyrics,
       durationSec: Number(s.durationSec) > 0 ? Math.round(Number(s.durationSec)) : 0,
       addedAt: String(s.addedAt || "")
     });
@@ -225,12 +273,21 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   let catalog = { appTitle: "Lauju Musik", updatedAt: "", songs: [] };
   let feedbackMap = {};
   let openImproveSongId = null;
+  let openLyricsSongId = null;
   let activeCategory = "__ALL__";
   let searchQuery = "";
   let currentSongIndex = -1;
   let currentVariant = 1;
   let autoNext = true;
   let activeBlobUrl = null;
+  const SPEED_STEPS = [0.75, 0.85, 1.0, 1.15, 1.25];
+  let speedIndex = 2; // 1.0x
+  const SLEEP_STEPS = [0, 15, 30, 45, 60];
+  let sleepStepIndex = 0;
+  let sleepEndAt = 0;
+  let sleepInterval = null;
+  let activeRecognition = null;
+  let dictatingSongId = null;
   const cachedUrls = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -324,6 +381,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     $("search-input").placeholder = t("searchPlaceholder");
     $("songs-heading").textContent = t("songsHeading");
     $("btn-auto-next").textContent = autoNext ? t("autoNextOn") : t("autoNextOff");
+    updateSpeedButton();
+    updateSleepButton();
     if (currentSongIndex < 0) {
       $("now-playing-title").textContent = t("nothingPlaying");
       $("now-playing-meta").textContent = t("tapAbove");
@@ -331,6 +390,123 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     }
     renderCategories();
     renderSongs();
+  }
+
+  function updateSpeedButton() {
+    const btn = $("btn-speed");
+    const rate = SPEED_STEPS[speedIndex] || 1.0;
+    if (btn) btn.textContent = t("speedLabel", rate.toFixed(rate % 1 === 0 ? 1 : 2));
+    const audio = $("audio-player");
+    if (audio) audio.playbackRate = rate;
+  }
+
+  function cyclePlaybackSpeed() {
+    speedIndex = (speedIndex + 1) % SPEED_STEPS.length;
+    updateSpeedButton();
+    const rate = SPEED_STEPS[speedIndex];
+    announce(t("speedAnnounce", rate.toFixed(rate % 1 === 0 ? 1 : 2)));
+  }
+
+  function updateSleepButton() {
+    const btn = $("btn-sleep");
+    if (!btn) return;
+    if (!sleepEndAt) {
+      btn.textContent = t("sleepOff");
+      return;
+    }
+    const remSec = Math.max(0, Math.ceil((sleepEndAt - Date.now()) / 1000));
+    btn.textContent = t("sleepLeft", formatTime(remSec));
+  }
+
+  function cycleSleepTimer() {
+    sleepStepIndex = (sleepStepIndex + 1) % SLEEP_STEPS.length;
+    const mins = SLEEP_STEPS[sleepStepIndex];
+    clearInterval(sleepInterval);
+    sleepInterval = null;
+    if (!mins) {
+      sleepEndAt = 0;
+      updateSleepButton();
+      announce(t("sleepCleared"));
+      return;
+    }
+    sleepEndAt = Date.now() + mins * 60 * 1000;
+    updateSleepButton();
+    announce(t("sleepSet", mins));
+    sleepInterval = setInterval(() => {
+      if (!sleepEndAt) return;
+      if (Date.now() >= sleepEndAt) {
+        clearInterval(sleepInterval);
+        sleepInterval = null;
+        sleepEndAt = 0;
+        sleepStepIndex = 0;
+        const audio = $("audio-player");
+        if (audio && !audio.paused) audio.pause();
+        updateSleepButton();
+        announce(t("sleepExpired"), true);
+      } else {
+        updateSleepButton();
+      }
+    }, 1000);
+  }
+
+  function toggleDictationForSong(songId) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      announce(t("dictateUnsupported"), true);
+      setStatus(t("dictateUnsupported"));
+      return;
+    }
+    if (activeRecognition && dictatingSongId === songId) {
+      try { activeRecognition.stop(); } catch (e) {}
+      activeRecognition = null;
+      dictatingSongId = null;
+      renderSongs();
+      return;
+    }
+    if (activeRecognition) {
+      try { activeRecognition.stop(); } catch (e) {}
+      activeRecognition = null;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = currentLang === "en" ? "en-US" : "de-DE";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      activeRecognition = rec;
+      dictatingSongId = songId;
+      announce(t("dictateListening"));
+      setStatus(t("dictateListening"));
+      renderSongs();
+
+      rec.onresult = (ev) => {
+        const transcript = ev.results && ev.results[0] && ev.results[0][0]
+          ? String(ev.results[0][0].transcript || "").trim()
+          : "";
+        if (transcript) {
+          const ta = document.getElementById(`fb-text-${songId}`);
+          if (ta) {
+            ta.value = ta.value.trim() ? `${ta.value.trim()} ${transcript}` : transcript;
+            ta.focus();
+          }
+          announce(t("dictateDone"));
+          setStatus(t("dictateDone"));
+        }
+      };
+      rec.onerror = () => {
+        announce(t("dictateUnsupported"), true);
+      };
+      rec.onend = () => {
+        activeRecognition = null;
+        dictatingSongId = null;
+        const btn = document.querySelector(`.btn-fb-dictate[data-id="${songId}"]`);
+        if (btn) btn.textContent = t("btnDictate");
+      };
+      rec.start();
+    } catch (e) {
+      activeRecognition = null;
+      dictatingSongId = null;
+      announce(t("dictateUnsupported"), true);
+    }
   }
 
   async function refreshCachedUrlSet() {
@@ -348,8 +524,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     return catalog.songs
       .map((song, originalIndex) => ({ song, originalIndex }))
       .filter(({ song }) => {
-        if (activeCategory !== "__ALL__" && song.category !== activeCategory) return false;
-        if (q && !song.title.toLowerCase().includes(q) && !song.category.toLowerCase().includes(q)) return false;
+        if (activeCategory === "__REVISED__") {
+          if (song.revisionStatus !== "revised") return false;
+        } else if (activeCategory !== "__ALL__" && song.category !== activeCategory) {
+          return false;
+        }
+        if (q && !song.title.toLowerCase().includes(q) && !song.category.toLowerCase().includes(q) && !(song.lyrics || "").toLowerCase().includes(q)) return false;
         return true;
       });
   }
@@ -358,7 +538,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     const wrap = $("category-filters");
     if (!wrap) return;
     const cats = Array.from(new Set(catalog.songs.map(s => s.category).filter(Boolean)));
-    const items = [{ key: "__ALL__", label: t("allCategory") }].concat(cats.map(c => ({ key: c, label: c })));
+    const hasRevised = catalog.songs.some(s => s.revisionStatus === "revised");
+    const items = [{ key: "__ALL__", label: t("allCategory") }];
+    if (hasRevised) items.push({ key: "__REVISED__", label: t("revisedFilter") });
+    cats.forEach(c => items.push({ key: c, label: c }));
     wrap.innerHTML = items.map(item => `
       <button type="button" class="cat-chip" data-cat="${escapeHTML(item.key)}" aria-pressed="${activeCategory === item.key ? "true" : "false"}">${escapeHTML(item.label)}</button>
     `).join("");
@@ -415,15 +598,30 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
       const offlineBtn = (song.kind === "audio" && typeof caches !== "undefined")
         ? `<button type="button" class="btn btn-secondary btn-song-cache" data-idx="${originalIndex}">${isOffline ? t("savedOffline") : t("saveOffline")}</button>`
         : "";
+      const isLyricsOpen = openLyricsSongId === song.id;
+      const lyricsBtn = song.lyrics
+        ? `<button type="button" class="btn btn-secondary btn-song-lyrics" data-id="${escapeHTML(song.id)}" aria-expanded="${isLyricsOpen ? "true" : "false"}">${escapeHTML(isLyricsOpen ? t("hideLyrics") : t("showLyrics"))}</button>`
+        : "";
 
       const statusBadges = [];
       if (song.versionLabel) statusBadges.push(`<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>`);
+      if (song.revisionStatus === "wip") statusBadges.push(`<span class="badge">${escapeHTML(t("badgeWip"))}</span>`);
+      if (song.revisionStatus === "revised") statusBadges.push(`<span class="badge badge-warn">${escapeHTML(t("badgeRevised"))}</span>`);
+      if (song.revisionStatus === "final") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFinal"))}</span>`);
       if (fb.listened) statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeListened"))}</span>`);
       if (fb.preferredVersion === "v1") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV1"))}</span>`);
       if (fb.preferredVersion === "v2") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV2"))}</span>`);
       if (fb.preferredVersion === "both") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavBoth"))}</span>`);
       if (fb.rating === "super") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeSuper"))}</span>`);
       if (fb.rating === "improve") statusBadges.push(`<span class="badge badge-warn">${escapeHTML(t("badgeImprove"))}</span>`);
+
+      const revBannerHtml = song.revisionNote
+        ? `<div class="revision-banner"><strong>${escapeHTML(t("revisionNoteLabel"))}</strong> ${escapeHTML(song.revisionNote)}</div>`
+        : "";
+
+      const lyricsBoxHtml = (song.lyrics && isLyricsOpen)
+        ? `<pre class="lyrics-box" aria-label="${escapeHTML(song.title)} Lyrics">${escapeHTML(song.lyrics)}</pre>`
+        : "";
 
       const versionVoteHtml = song.hasVersion2 ? `
         <p class="feedback-heading">${escapeHTML(t("versionVoteHeading"))}</p>
@@ -438,9 +636,15 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
         ? `<div class="feedback-saved-note"><strong>${escapeHTML(t("yourSuggestion"))}</strong> ${escapeHTML(fb.comment)}</div>`
         : "";
 
+      const curTs = formatTime(audio && isFinite(audio.currentTime) ? audio.currentTime : 0);
+      const isDictating = dictatingSongId === song.id;
       const improveFormHtml = isImproveOpen ? `
         <div class="feedback-form">
           <label for="fb-text-${escapeHTML(song.id)}" class="field-label">${escapeHTML(t("btnImprove"))}:</label>
+          <div class="feedback-actions">
+            <button type="button" class="btn btn-secondary btn-fb-timestamp" data-id="${escapeHTML(song.id)}">${escapeHTML(t("btnInsertTime", curTs))}</button>
+            <button type="button" class="btn ${isDictating ? "btn-warn" : "btn-secondary"} btn-fb-dictate" data-id="${escapeHTML(song.id)}">${escapeHTML(isDictating ? t("btnDictateStop") : t("btnDictate"))}</button>
+          </div>
           <textarea id="fb-text-${escapeHTML(song.id)}" class="feedback-textarea" placeholder="${escapeHTML(t("improvePlaceholder"))}">${escapeHTML(fb.comment || "")}</textarea>
           <div class="feedback-actions">
             <button type="button" class="btn btn-primary btn-fb-send" data-id="${escapeHTML(song.id)}">${escapeHTML(t("btnSendFeedback"))}</button>
@@ -450,7 +654,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
       ` : "";
 
       return `
-        <li class="song-card${isActive ? " active" : ""}">
+        <li class="song-card${isActive ? " active" : ""}${song.revisionStatus === "revised" ? " revised" : ""}">
           <h3 class="song-title">${escapeHTML(song.title)}</h3>
           <div class="song-meta">
             <span class="badge">${escapeHTML(song.category)}</span>
@@ -459,11 +663,14 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
             ${isOffline ? `<span class="badge badge-success">${t("savedOffline")}</span>` : ""}
             ${statusBadges.join("")}
           </div>
+          ${revBannerHtml}
           <div class="song-actions">
             ${primaryBtn}
             ${secondVersionBtn}
+            ${lyricsBtn}
             ${offlineBtn}
           </div>
+          ${lyricsBoxHtml}
           <div class="feedback-box" role="group" aria-label="${escapeHTML(t("feedbackHeading"))} ${escapeHTML(song.title)}">
             ${versionVoteHtml}
             <p class="feedback-heading">${escapeHTML(t("feedbackHeading"))}</p>
@@ -498,6 +705,35 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
           submitFeedback(song.id, { listened: true }, null);
           window.open(targetUrl, "_blank", "noopener,noreferrer");
         }
+      });
+    });
+
+    listEl.querySelectorAll(".btn-song-lyrics").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-id");
+        openLyricsSongId = openLyricsSongId === sid ? null : sid;
+        renderSongs();
+      });
+    });
+
+    listEl.querySelectorAll(".btn-fb-timestamp").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-id");
+        const ta = document.getElementById(`fb-text-${sid}`);
+        const ts = formatTime(audio && isFinite(audio.currentTime) ? audio.currentTime : 0);
+        if (ta) {
+          const prefix = `[${ts}] `;
+          ta.value = ta.value.trim() ? `${ta.value.trim()} ${prefix}` : prefix;
+          ta.focus();
+        }
+        announce(t("timeInserted", ts));
+      });
+    });
+
+    listEl.querySelectorAll(".btn-fb-dictate").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-id");
+        toggleDictationForSong(sid);
       });
     });
 
@@ -642,6 +878,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     }
 
     audio.src = playSrc;
+    audio.playbackRate = SPEED_STEPS[speedIndex] || 1.0;
     audio.load();
     try {
       await audio.play();
@@ -772,6 +1009,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
       $("btn-auto-next").setAttribute("aria-pressed", autoNext ? "true" : "false");
       $("btn-auto-next").textContent = autoNext ? t("autoNextOn") : t("autoNextOff");
     });
+    $("btn-speed").addEventListener("click", cyclePlaybackSpeed);
+    $("btn-sleep").addEventListener("click", cycleSleepTimer);
 
     const audio = $("audio-player");
     const slider = $("seek-slider");

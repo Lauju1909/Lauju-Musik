@@ -583,6 +583,11 @@ def make_handler(state: AppServerState):
                 if version_mode not in ("single", "v1", "v2", "both"):
                     version_mode = "single"
                 version_label_map = {"single": "", "v1": "Version 1", "v2": "Version 2", "both": "Version 1 & 2"}
+                rev_status = str(data.get("revisionStatus", "")).strip()
+                if rev_status not in ("", "wip", "revised", "final"):
+                    rev_status = ""
+                rev_note = str(data.get("revisionNote", "")).strip()[:300]
+                lyrics = str(data.get("lyrics", "")).strip()[:12000]
                 suno_url = str(data.get("sunoUrl", "")).strip()
                 suno_url2 = str(data.get("sunoUrl2", "")).strip() if version_mode == "both" else ""
                 if not title:
@@ -605,6 +610,9 @@ def make_handler(state: AppServerState):
                         "category": category,
                         "versionMode": version_mode,
                         "versionLabel": version_label_map[version_mode],
+                        "revisionStatus": rev_status,
+                        "revisionNote": rev_note,
+                        "lyrics": lyrics,
                         "kind": "audio" if resolved_audio else "suno",
                         "audioUrl": resolved_audio,
                         "sunoUrl": suno_url,
@@ -628,6 +636,11 @@ def make_handler(state: AppServerState):
                 if version_mode not in ("single", "v1", "v2", "both"):
                     version_mode = "single"
                 version_label_map = {"single": "", "v1": "Version 1", "v2": "Version 2", "both": "Version 1 & 2"}
+                rev_status = str(data.get("revisionStatus", "")).strip()
+                if rev_status not in ("", "wip", "revised", "final"):
+                    rev_status = ""
+                rev_note = str(data.get("revisionNote", "")).strip()[:300]
+                lyrics = str(data.get("lyrics", "")).strip()[:12000]
                 filename = str(data.get("filename", "song.mp3")).strip()
                 suno_url = str(data.get("sunoUrl", "")).strip()
                 suno_url2 = str(data.get("sunoUrl2", "")).strip() if version_mode == "both" else ""
@@ -674,6 +687,9 @@ def make_handler(state: AppServerState):
                         "category": category,
                         "versionMode": version_mode,
                         "versionLabel": version_label_map[version_mode],
+                        "revisionStatus": rev_status,
+                        "revisionNote": rev_note,
+                        "lyrics": lyrics,
                         "kind": "audio",
                         "audioUrl": dl_url,
                         "sunoUrl": suno_url,
@@ -685,6 +701,84 @@ def make_handler(state: AppServerState):
                     cat["songs"].insert(0, entry)
                     commit_remote_catalog(cfg["repo"], cfg["githubToken"], cat, sha, f"feat(catalog): add song {title} [skip ci]")
                     self._send_json(200, {"ok": True, "song": entry, "catalog": cat})
+                except Exception as exc:
+                    self._send_json(502, {"error": str(exc)})
+                return
+
+            if path == "/api/songs/edit":
+                cfg = load_config()
+                song_id = str(data.get("id", "")).strip()
+                if not song_id:
+                    self._send_json(400, {"error": "Song-ID fehlt."})
+                    return
+                try:
+                    cat, sha = fetch_remote_catalog(cfg["repo"], cfg["githubToken"])
+                    target = next((s for s in cat["songs"] if str(s.get("id", "")) == song_id), None)
+                    if not target:
+                        self._send_json(404, {"error": "Lied nicht gefunden."})
+                        return
+                    if "title" in data:
+                        new_title = str(data.get("title", "")).strip()[:140]
+                        if not new_title:
+                            self._send_json(400, {"error": "Liedtitel darf nicht leer sein."})
+                            return
+                        target["title"] = new_title
+                    if "category" in data:
+                        target["category"] = str(data.get("category", "Sonstiges")).strip()[:60] or "Sonstiges"
+                    if "versionMode" in data:
+                        vm = str(data.get("versionMode", "single")).strip()
+                        if vm in ("single", "v1", "v2", "both"):
+                            vmap = {"single": "", "v1": "Version 1", "v2": "Version 2", "both": "Version 1 & 2"}
+                            target["versionMode"] = vm
+                            target["versionLabel"] = vmap[vm]
+                    if "sunoUrl" in data:
+                        su1 = str(data.get("sunoUrl", "")).strip()
+                        if su1 and not is_valid_suno_url(su1):
+                            self._send_json(400, {"error": "Suno-Link Version 1 muss mit https://suno.com/ beginnen."})
+                            return
+                        target["sunoUrl"] = su1
+                    if "sunoUrl2" in data:
+                        su2 = str(data.get("sunoUrl2", "")).strip()
+                        if su2 and not is_valid_suno_url(su2):
+                            self._send_json(400, {"error": "Suno-Link Version 2 muss mit https://suno.com/ beginnen."})
+                            return
+                        target["sunoUrl2"] = su2
+                        if su2 and target.get("versionMode") != "both":
+                            target["versionMode"] = "both"
+                            target["versionLabel"] = "Version 1 & 2"
+                    if "lyrics" in data:
+                        target["lyrics"] = str(data.get("lyrics", "")).strip()[:12000]
+                    if "revisionStatus" in data:
+                        rs = str(data.get("revisionStatus", "")).strip()
+                        if rs in ("", "wip", "revised", "final"):
+                            target["revisionStatus"] = rs
+                    if "revisionNote" in data:
+                        target["revisionNote"] = str(data.get("revisionNote", "")).strip()[:300]
+                    commit_remote_catalog(cfg["repo"], cfg["githubToken"], cat, sha, f"feat(catalog): update song {target.get('title', song_id)} [skip ci]")
+                    self._send_json(200, {"ok": True, "song": target, "catalog": cat})
+                except Exception as exc:
+                    self._send_json(502, {"error": str(exc)})
+                return
+
+            if path == "/api/songs/reorder":
+                cfg = load_config()
+                song_id = str(data.get("id", "")).strip()
+                direction = str(data.get("direction", "")).strip().lower()
+                if not song_id or direction not in ("up", "down"):
+                    self._send_json(400, {"error": "Ungültige Sortier-Anfrage."})
+                    return
+                try:
+                    cat, sha = fetch_remote_catalog(cfg["repo"], cfg["githubToken"])
+                    songs_list = cat["songs"]
+                    idx = next((i for i, s in enumerate(songs_list) if str(s.get("id", "")) == song_id), -1)
+                    if idx < 0:
+                        self._send_json(404, {"error": "Lied nicht gefunden."})
+                        return
+                    new_idx = idx - 1 if direction == "up" else idx + 1
+                    if 0 <= new_idx < len(songs_list):
+                        songs_list[idx], songs_list[new_idx] = songs_list[new_idx], songs_list[idx]
+                        commit_remote_catalog(cfg["repo"], cfg["githubToken"], cat, sha, f"chore(catalog): reorder {song_id} {direction} [skip ci]")
+                    self._send_json(200, {"ok": True, "catalog": cat})
                 except Exception as exc:
                     self._send_json(502, {"error": str(exc)})
                 return

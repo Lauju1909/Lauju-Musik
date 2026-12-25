@@ -147,3 +147,21 @@ body {
   background: var(--surface); border: 2px dashed var(--border); border-radius: 14px;
   padding: 24px; text-align: center;
 }
+.textarea-field {
+  min-height: 120px; resize: vertical; font-family: inherit;
+}
+.lyrics-box {
+  white-space: pre-wrap; font-family: inherit; margin: 0;
+  padding: 12px 14px; border-radius: 10px;
+  background: var(--surface-alt); border: 1px solid var(--border);
+  max-height: 320px; overflow-y: auto; line-height: 1.55;
+}
+.edit-panel {
+  margin-top: 8px; padding: 14px; border-radius: 12px;
+  background: var(--surface-alt); border: 2px solid var(--accent);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.revision-banner {
+  padding: 8px 12px; border-radius: 10px;
+  background: var(--warn-bg); border: 1px solid var(--warn); font-weight: 700;
+}

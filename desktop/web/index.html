@@ -36,6 +36,7 @@
       <div class="filter-row" role="group" aria-label="Nach Rückmeldungs-Status filtern">
         <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">Alle Lieder</button>
         <button type="button" class="filter-chip" data-filter="improve" aria-pressed="false">💬 Mit Verbesserungsvorschlag</button>
+        <button type="button" class="filter-chip" data-filter="revised" aria-pressed="false">🆕 Überarbeitet</button>
         <button type="button" class="filter-chip" data-filter="super" aria-pressed="false">⭐ War super</button>
         <button type="button" class="filter-chip" data-filter="listened" aria-pressed="false">🎧 Angehört</button>
         <button type="button" class="filter-chip" data-filter="unlistened" aria-pressed="false">⚪ Noch nicht angehört</button>
@@ -64,14 +65,28 @@
         <label for="add-title" class="field-label">Liedtitel:</label>
         <input id="add-title" type="text" class="input-field" required placeholder="z. B. Der Weihnachtsmann steckt fest">
 
-        <label for="add-category" class="field-label">Kategorie:</label>
-        <select id="add-category" class="input-field">
-          <option value="Weihnachten">Weihnachten</option>
-          <option value="Shanty &amp; Meer">Shanty &amp; Meer</option>
-          <option value="Party &amp; Spaß">Party &amp; Spaß</option>
-          <option value="Fußball / BVB">Fußball / BVB</option>
-          <option value="Sonstiges" selected>Sonstiges</option>
+        <label for="add-category" class="field-label">Kategorie / Playlist (auswählen oder eigene eintippen):</label>
+        <input id="add-category" type="text" class="input-field" list="category-suggestions" value="Sonstiges" placeholder="z. B. Weihnachten, Fertige Hits, Noch in Arbeit…">
+        <datalist id="category-suggestions">
+          <option value="Weihnachten"></option>
+          <option value="Shanty &amp; Meer"></option>
+          <option value="Party &amp; Spaß"></option>
+          <option value="Fußball / BVB"></option>
+          <option value="Fertige Hits"></option>
+          <option value="Noch in Arbeit"></option>
+          <option value="Sonstiges"></option>
+        </datalist>
+
+        <label for="add-revision-status" class="field-label">Bearbeitungs-Status:</label>
+        <select id="add-revision-status" class="input-field">
+          <option value="" selected>Normal</option>
+          <option value="wip">🛠️ In Arbeit</option>
+          <option value="revised">🆕 Überarbeitet – bitte nochmal anhören</option>
+          <option value="final">✅ Fertig</option>
         </select>
+
+        <label for="add-revision-note" class="field-label">Optionale Änderungsnotiz (z. B. „Refrain lauter gemacht“):</label>
+        <input id="add-revision-note" type="text" class="input-field" maxlength="300" placeholder="Kurz beschreiben, was neu ist (optional)…">
 
         <label for="add-version-mode" class="field-label">Suno-Version (bei Suno gibt es ja immer 2 Versionen):</label>
         <select id="add-version-mode" class="input-field">
@@ -101,6 +116,9 @@
             <input id="add-suno-url-2" type="url" class="input-field" placeholder="https://suno.com/song/...">
           </div>
         </div>
+
+        <label for="add-lyrics" class="field-label">Optionaler Liedtext / Lyrics (wird auf Android zum Mitlesen &amp; Vorlesen angezeigt):</label>
+        <textarea id="add-lyrics" class="input-field textarea-field" rows="6" placeholder="[Strophe 1]&#10;Text hier einfügen…"></textarea>
 
         <button id="btn-submit-song" type="submit" class="btn btn-primary">📤 Lied jetzt veröffentlichen</button>
       </form>

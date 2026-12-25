@@ -41,7 +41,7 @@ body {
   color: var(--text);
   font-size: 18px;
   line-height: 1.45;
-  padding-bottom: 225px;
+  padding-bottom: 275px;
 }
 
 .sr-only {
@@ -262,6 +262,38 @@ body {
 .seek-slider { flex: 1; min-height: 36px; accent-color: var(--accent); }
 .time-label { font-variant-numeric: tabular-nums; font-size: 15px; min-width: 46px; text-align: center; }
 .transport-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+.extra-controls-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.btn-compact { min-height: 44px; padding: 8px 12px; font-size: 15px; flex: 1 1 130px; }
+
+.song-card.revised {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px var(--warn);
+}
+
+.revision-banner {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn);
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.lyrics-box {
+  white-space: pre-wrap;
+  font-family: inherit;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.55;
+  max-height: 360px;
+  overflow-y: auto;
+}
 
 .empty-state {
   background: var(--surface);
