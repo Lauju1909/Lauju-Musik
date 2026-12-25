@@ -1,6 +1,6 @@
 {
   "name": "lauju_musik_android",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Lauju Musik - Accessible Music Player & Listener Feedback App (Android / TalkBack)",
   "main": "www/app.js",
   "scripts": {
