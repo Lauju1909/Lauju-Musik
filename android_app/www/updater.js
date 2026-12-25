@@ -1,4 +1,4 @@
-const CURRENT_APP_VERSION = "1.0.1";
+const CURRENT_APP_VERSION = "1.0.2";
 const UPDATE_REPO = "Lauju1909/Lauju-Musik";
 
 function parseSemver(ver) {
