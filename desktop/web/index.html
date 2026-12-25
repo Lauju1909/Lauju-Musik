@@ -73,14 +73,33 @@
           <option value="Sonstiges" selected>Sonstiges</option>
         </select>
 
+        <label for="add-version-mode" class="field-label">Suno-Version (bei Suno gibt es ja immer 2 Versionen):</label>
+        <select id="add-version-mode" class="input-field">
+          <option value="single" selected>Einzelversion (ohne Versionsnummer)</option>
+          <option value="v1">Version 1 (Suno Take 1)</option>
+          <option value="v2">Version 2 (Suno Take 2)</option>
+          <option value="both">Beide Versionen (Version 1 &amp; Version 2 zum Vergleichen)</option>
+        </select>
+
         <div id="audio-file-group">
-          <label for="add-file" class="field-label">Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):</label>
+          <label for="add-file" class="field-label" id="lbl-audio-file">Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):</label>
           <input id="add-file" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
         </div>
 
         <div id="suno-link-group">
           <label for="add-suno-url" class="field-label" id="lbl-suno-url">Optionaler Suno-Link (https://suno.com/song/…):</label>
           <input id="add-suno-url" type="url" class="input-field" placeholder="https://suno.com/song/...">
+        </div>
+
+        <div id="version2-group" hidden>
+          <div id="audio-file-2-group" hidden>
+            <label for="add-file-2" class="field-label">Audiodatei Version 2 (.mp3, .wav, .m4a, .ogg):</label>
+            <input id="add-file-2" type="file" class="input-field" accept=".mp3,.wav,.m4a,.ogg,audio/*">
+          </div>
+          <div id="suno-link-2-group">
+            <label for="add-suno-url-2" class="field-label" id="lbl-suno-url-2">Suno-Link Version 2 (https://suno.com/song/…):</label>
+            <input id="add-suno-url-2" type="url" class="input-field" placeholder="https://suno.com/song/...">
+          </div>
         </div>
 
         <button id="btn-submit-song" type="submit" class="btn btn-primary">📤 Lied jetzt veröffentlichen</button>

@@ -579,24 +579,37 @@ def make_handler(state: AppServerState):
                 cfg = load_config()
                 title = str(data.get("title", "")).strip()[:140]
                 category = str(data.get("category", "Sonstiges")).strip()[:60] or "Sonstiges"
+                version_mode = str(data.get("versionMode", "single")).strip()
+                if version_mode not in ("single", "v1", "v2", "both"):
+                    version_mode = "single"
+                version_label_map = {"single": "", "v1": "Version 1", "v2": "Version 2", "both": "Version 1 & 2"}
                 suno_url = str(data.get("sunoUrl", "")).strip()
+                suno_url2 = str(data.get("sunoUrl2", "")).strip() if version_mode == "both" else ""
                 if not title:
                     self._send_json(400, {"error": "Bitte gib einen Liedtitel ein."})
                     return
                 if not is_valid_suno_url(suno_url):
                     self._send_json(400, {"error": "Bitte gib einen gültigen https://suno.com/... Link ein."})
                     return
+                if version_mode == "both" and not is_valid_suno_url(suno_url2):
+                    self._send_json(400, {"error": "Bitte gib auch einen gültigen Suno-Link für Version 2 ein."})
+                    return
                 try:
                     cat, sha = fetch_remote_catalog(cfg["repo"], cfg["githubToken"])
                     resolved_audio = resolve_public_suno_audio(suno_url)
+                    resolved_audio2 = resolve_public_suno_audio(suno_url2) if suno_url2 else ""
                     song_id = f"song_{int(time.time())}_{secrets.token_hex(3)}"
                     entry = {
                         "id": song_id,
                         "title": title,
                         "category": category,
+                        "versionMode": version_mode,
+                        "versionLabel": version_label_map[version_mode],
                         "kind": "audio" if resolved_audio else "suno",
                         "audioUrl": resolved_audio,
                         "sunoUrl": suno_url,
+                        "audioUrl2": resolved_audio2,
+                        "sunoUrl2": suno_url2,
                         "durationSec": 0,
                         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     }
@@ -611,9 +624,16 @@ def make_handler(state: AppServerState):
                 cfg = load_config()
                 title = str(data.get("title", "")).strip()[:140]
                 category = str(data.get("category", "Sonstiges")).strip()[:60] or "Sonstiges"
+                version_mode = str(data.get("versionMode", "single")).strip()
+                if version_mode not in ("single", "v1", "v2", "both"):
+                    version_mode = "single"
+                version_label_map = {"single": "", "v1": "Version 1", "v2": "Version 2", "both": "Version 1 & 2"}
                 filename = str(data.get("filename", "song.mp3")).strip()
                 suno_url = str(data.get("sunoUrl", "")).strip()
+                suno_url2 = str(data.get("sunoUrl2", "")).strip() if version_mode == "both" else ""
                 audio_b64 = str(data.get("audioBase64", "")).strip()
+                filename2 = str(data.get("filename2", "")).strip() if version_mode == "both" else ""
+                audio_b64_2 = str(data.get("audioBase64_2", "")).strip() if version_mode == "both" else ""
                 duration_sec = int(data.get("durationSec", 0) or 0)
 
                 ext = Path(filename).suffix.lower()
@@ -626,23 +646,39 @@ def make_handler(state: AppServerState):
                 if suno_url and not is_valid_suno_url(suno_url):
                     self._send_json(400, {"error": "Optionaler Suno-Link muss mit https://suno.com/ beginnen."})
                     return
+                if suno_url2 and not is_valid_suno_url(suno_url2):
+                    self._send_json(400, {"error": "Optionaler Suno-Link für Version 2 muss mit https://suno.com/ beginnen."})
+                    return
                 if not audio_b64:
                     self._send_json(400, {"error": "Keine Audiodatei empfangen."})
                     return
+                if version_mode == "both":
+                    if not audio_b64_2 or Path(filename2).suffix.lower() not in ALLOWED_AUDIO_EXTS:
+                        self._send_json(400, {"error": "Bitte wähle auch für Version 2 eine gültige Audiodatei (MP3/WAV/M4A/OGG)."})
+                        return
 
                 try:
                     raw_audio = base64.b64decode(audio_b64)
                     final_bytes, final_name = convert_wav_to_mp3_if_possible(raw_audio, filename)
                     dl_url = upload_audio_to_release(cfg["repo"], cfg["githubToken"], final_name, final_bytes)
+                    dl_url2 = ""
+                    if version_mode == "both" and audio_b64_2:
+                        raw_audio2 = base64.b64decode(audio_b64_2)
+                        final_bytes2, final_name2 = convert_wav_to_mp3_if_possible(raw_audio2, filename2)
+                        dl_url2 = upload_audio_to_release(cfg["repo"], cfg["githubToken"], final_name2, final_bytes2)
                     cat, sha = fetch_remote_catalog(cfg["repo"], cfg["githubToken"])
                     song_id = f"song_{int(time.time())}_{secrets.token_hex(3)}"
                     entry = {
                         "id": song_id,
                         "title": title,
                         "category": category,
+                        "versionMode": version_mode,
+                        "versionLabel": version_label_map[version_mode],
                         "kind": "audio",
                         "audioUrl": dl_url,
                         "sunoUrl": suno_url,
+                        "audioUrl2": dl_url2,
+                        "sunoUrl2": suno_url2,
                         "durationSec": max(0, duration_sec),
                         "addedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     }

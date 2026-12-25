@@ -95,24 +95,41 @@ function renderSongs() {
   }
 
   listEl.innerHTML = songs.map(song => {
-    const fb = feedbackMap[song.id] || { listened: false, rating: "none", comment: "", updatedAt: 0 };
+    const fb = feedbackMap[song.id] || { listened: false, rating: "none", preferredVersion: "", comment: "", updatedAt: 0 };
+    const hasV2 = Boolean(song.audioUrl2 || song.sunoUrl2);
     let fbClass = "";
     let fbText = "⚪ Noch nicht angehört – noch keine Rückmeldung.";
+    const prefLabel = fb.preferredVersion === "v1"
+      ? " 🏆 Favorit: Version 1"
+      : fb.preferredVersion === "v2"
+        ? " 🏆 Favorit: Version 2"
+        : fb.preferredVersion === "both"
+          ? " 🏆 Favorit: Beide gut"
+          : "";
     if (fb.rating === "improve") {
       fbClass = " has-improve";
-      fbText = `💬 Verbesserungsvorschlag (angehört): ${fb.comment || "Ohne Text"}`;
+      fbText = `💬 Verbesserungsvorschlag (angehört): ${fb.comment || "Ohne Text"}${prefLabel}`;
     } else if (fb.rating === "super") {
       fbClass = " has-super";
-      fbText = "⭐ War super (ohne Verbesserung) – bereits angehört!";
+      fbText = `⭐ War super (ohne Verbesserung) – bereits angehört!${prefLabel}`;
+    } else if (fb.preferredVersion) {
+      fbClass = " has-super";
+      fbText = `🎧 Angehört –${prefLabel}`;
     } else if (fb.listened) {
       fbText = "🎧 Bereits angehört (noch keine Bewertung abgegeben).";
     }
 
     const playBtn = song.audioUrl
-      ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}">▶ Anhören</button>`
+      ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}" data-variant="1">${hasV2 ? "▶ Version 1 anhören" : "▶ Anhören"}</button>`
+      : "";
+    const playBtn2 = song.audioUrl2
+      ? `<button type="button" class="btn btn-primary btn-play-desktop" data-id="${escapeHTML(song.id)}" data-variant="2">▶ Version 2 anhören</button>`
       : "";
     const sunoBtn = song.sunoUrl
-      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">🌐 Auf Suno öffnen</button>`
+      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl)}">${hasV2 ? "🌐 Version 1 auf Suno" : "🌐 Auf Suno öffnen"}</button>`
+      : "";
+    const sunoBtn2 = song.sunoUrl2
+      ? `<button type="button" class="btn btn-secondary btn-open-suno" data-url="${escapeHTML(song.sunoUrl2)}">🌐 Version 2 auf Suno</button>`
       : "";
 
     return `
@@ -120,8 +137,12 @@ function renderSongs() {
         <h3 class="song-title">${escapeHTML(song.title)}</h3>
         <div class="song-meta">
           <span class="badge">${escapeHTML(song.category || "Sonstiges")}</span>
+          ${song.versionLabel ? `<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>` : ""}
           <span class="badge">${song.audioUrl ? "🎵 Volle Länge (MP3/Audio)" : "🌐 Öffentlicher Suno-Link"}</span>
           ${fb.listened ? `<span class="badge badge-success">🎧 Angehört</span>` : `<span class="badge">⚪ Neu</span>`}
+          ${fb.preferredVersion === "v1" ? `<span class="badge badge-success">🏆 Favorit: Version 1</span>` : ""}
+          ${fb.preferredVersion === "v2" ? `<span class="badge badge-success">🏆 Favorit: Version 2</span>` : ""}
+          ${fb.preferredVersion === "both" ? `<span class="badge badge-success">🏆 Favorit: Beide gut</span>` : ""}
           ${fb.rating === "super" ? `<span class="badge badge-success">⭐ War super</span>` : ""}
           ${fb.rating === "improve" ? `<span class="badge badge-warn">💬 Verbesserung</span>` : ""}
         </div>
@@ -130,7 +151,9 @@ function renderSongs() {
         </div>
         <div class="btn-row">
           ${playBtn}
+          ${playBtn2}
           ${sunoBtn}
+          ${sunoBtn2}
           <button type="button" class="btn btn-danger btn-delete-song" data-id="${escapeHTML(song.id)}" data-title="${escapeHTML(song.title)}">🗑️ Entfernen</button>
         </div>
       </li>
@@ -140,13 +163,16 @@ function renderSongs() {
   listEl.querySelectorAll(".btn-play-desktop").forEach(btn => {
     btn.addEventListener("click", () => {
       const sid = btn.getAttribute("data-id");
+      const variant = parseInt(btn.getAttribute("data-variant") || "1", 10);
       const song = (catalog.songs || []).find(s => s.id === sid);
-      if (!song || !song.audioUrl) return;
-      $("player-title").textContent = `Spielt: ${song.title}`;
+      const src = variant === 2 ? (song && song.audioUrl2) : (song && song.audioUrl);
+      if (!song || !src) return;
+      const label = (song.audioUrl2 || song.sunoUrl2) ? `${song.title} (Version ${variant})` : song.title;
+      $("player-title").textContent = `Spielt: ${label}`;
       const audio = $("desktop-audio");
-      audio.src = song.audioUrl;
+      audio.src = src;
       audio.play().catch(() => setStatus("Lied konnte nicht abgespielt werden."));
-      announce(`Spielt ${song.title}`);
+      announce(`Spielt ${label}`);
     });
   });
 
@@ -276,13 +302,25 @@ function init() {
 
   const updateModeFields = () => {
     const mode = $("add-mode").value;
+    const vMode = $("add-version-mode").value;
+    const isBoth = vMode === "both";
     $("audio-file-group").hidden = mode !== "audio";
+    $("version2-group").hidden = !isBoth;
+    $("audio-file-2-group").hidden = !isBoth || mode !== "audio";
+    $("lbl-audio-file").textContent = isBoth
+      ? "Audiodatei Version 1 (.mp3, .wav, .m4a, .ogg):"
+      : "Audiodatei auswählen (.mp3, .wav, .m4a, .ogg):";
     $("lbl-suno-url").textContent = mode === "suno"
-      ? "Öffentlicher Suno-Link (Pflicht, https://suno.com/song/…):"
-      : "Optionaler Suno-Link (https://suno.com/song/…):";
+      ? (isBoth ? "Öffentlicher Suno-Link Version 1 (Pflicht, https://suno.com/song/…):" : "Öffentlicher Suno-Link (Pflicht, https://suno.com/song/…):")
+      : (isBoth ? "Optionaler Suno-Link Version 1 (https://suno.com/song/…):" : "Optionaler Suno-Link (https://suno.com/song/…):");
+    $("lbl-suno-url-2").textContent = mode === "suno"
+      ? "Öffentlicher Suno-Link Version 2 (Pflicht bei beiden Versionen, https://suno.com/song/…):"
+      : "Optionaler Suno-Link Version 2 (https://suno.com/song/…):";
     $("add-suno-url").required = mode === "suno";
+    $("add-suno-url-2").required = mode === "suno" && isBoth;
   };
   $("add-mode").addEventListener("change", updateModeFields);
+  $("add-version-mode").addEventListener("change", updateModeFields);
   updateModeFields();
 
   $("add-file").addEventListener("change", (e) => {
@@ -295,24 +333,37 @@ function init() {
   $("form-add-song").addEventListener("submit", async (e) => {
     e.preventDefault();
     const mode = $("add-mode").value;
+    const versionMode = $("add-version-mode").value;
+    const isBoth = versionMode === "both";
     const title = $("add-title").value.trim();
     const category = $("add-category").value;
     const sunoUrl = $("add-suno-url").value.trim();
+    const sunoUrl2 = isBoth ? $("add-suno-url-2").value.trim() : "";
     const btn = $("btn-submit-song");
 
     btn.disabled = true;
     try {
       if (mode === "suno") {
         setStatus(`Veröffentliche Suno-Link „${title}“…`);
-        const res = await apiPost("/api/songs/add-suno", { title, category, sunoUrl });
+        const res = await apiPost("/api/songs/add-suno", { title, category, versionMode, sunoUrl, sunoUrl2 });
         catalog = res.catalog || catalog;
       } else {
         const file = $("add-file").files && $("add-file").files[0];
-        if (!file) throw new Error("Bitte wähle eine MP3- oder WAV-Datei aus.");
+        if (!file) throw new Error("Bitte wähle eine MP3- oder WAV-Datei für Version 1 aus.");
+        let filename2 = "";
+        let audioBase64_2 = "";
+        if (isBoth) {
+          const file2 = $("add-file-2").files && $("add-file-2").files[0];
+          if (!file2) throw new Error("Bitte wähle auch die Audiodatei für Version 2 aus.");
+          filename2 = file2.name;
+          audioBase64_2 = await readFileAsBase64(file2);
+        }
         setStatus(`Lade „${title}“ hoch (WAV wird bei Bedarf in MP3 umgewandelt)…`);
         const [audioBase64, durationSec] = await Promise.all([readFileAsBase64(file), readAudioDuration(file)]);
         const res = await apiPost("/api/songs/add-audio", {
-          title, category, sunoUrl, filename: file.name, audioBase64, durationSec
+          title, category, versionMode, sunoUrl, sunoUrl2,
+          filename: file.name, audioBase64, durationSec,
+          filename2, audioBase64_2
         });
         catalog = res.catalog || catalog;
       }

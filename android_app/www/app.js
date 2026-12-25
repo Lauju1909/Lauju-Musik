@@ -25,7 +25,11 @@ const I18N = {
     noSearchMatch: "Kein Lied passt zu deiner Suche.",
     play: "▶ Abspielen",
     pause: "⏸ Pause",
+    playV1: "▶ Version 1",
+    playV2: "▶ Version 2",
     openSuno: "🌐 Auf Suno öffnen",
+    openSunoV1: "🌐 Version 1 auf Suno",
+    openSunoV2: "🌐 Version 2 auf Suno",
     saveOffline: "💾 Offline speichern",
     savedOffline: "✅ Offline bereit",
     savingOffline: "⏳ Speichere…",
@@ -34,7 +38,17 @@ const I18N = {
     badgeListened: "🎧 Angehört",
     badgeSuper: "⭐ War super (ohne Verbesserung)",
     badgeImprove: "💬 Verbesserungsvorschlag",
+    badgeFavV1: "🏆 Favorit: Version 1",
+    badgeFavV2: "🏆 Favorit: Version 2",
+    badgeFavBoth: "🏆 Favorit: Beide gut",
     feedbackHeading: "Rückmeldung zum Lied:",
+    versionVoteHeading: "Welche Version gefällt besser?",
+    btnPrefV1: "👍 Version 1 besser",
+    btnPrefV2: "👍 Version 2 besser",
+    btnPrefBoth: "🤝 Beide gut",
+    feedbackSentPrefV1: "Favorit „Version 1“ gespeichert!",
+    feedbackSentPrefV2: "Favorit „Version 2“ gespeichert!",
+    feedbackSentPrefBoth: "Favorit „Beide gut“ gespeichert!",
     btnListened: "✅ Angehört",
     btnListenedDone: "✅ Angehört (aktiv)",
     btnSuper: "⭐ War super (ohne Verbesserung)",
@@ -74,7 +88,11 @@ const I18N = {
     noSearchMatch: "No songs match your search.",
     play: "▶ Play",
     pause: "⏸ Pause",
+    playV1: "▶ Version 1",
+    playV2: "▶ Version 2",
     openSuno: "🌐 Open on Suno",
+    openSunoV1: "🌐 Version 1 on Suno",
+    openSunoV2: "🌐 Version 2 on Suno",
     saveOffline: "💾 Save offline",
     savedOffline: "✅ Saved offline",
     savingOffline: "⏳ Saving…",
@@ -83,7 +101,17 @@ const I18N = {
     badgeListened: "🎧 Listened",
     badgeSuper: "⭐ Great (no changes needed)",
     badgeImprove: "💬 Suggestion sent",
+    badgeFavV1: "🏆 Favorite: Version 1",
+    badgeFavV2: "🏆 Favorite: Version 2",
+    badgeFavBoth: "🏆 Favorite: Both good",
     feedbackHeading: "Song feedback:",
+    versionVoteHeading: "Which version is better?",
+    btnPrefV1: "👍 Version 1 better",
+    btnPrefV2: "👍 Version 2 better",
+    btnPrefBoth: "🤝 Both good",
+    feedbackSentPrefV1: "Saved favorite: Version 1!",
+    feedbackSentPrefV2: "Saved favorite: Version 2!",
+    feedbackSentPrefBoth: "Saved favorite: Both good!",
     btnListened: "✅ Listened",
     btnListenedDone: "✅ Listened (marked)",
     btnSuper: "⭐ Great (no changes)",
@@ -143,7 +171,14 @@ function sanitizeCatalog(raw) {
     if (!s || typeof s !== "object") continue;
     const audioUrl = isSafeHttpsUrl(s.audioUrl) ? s.audioUrl.trim() : "";
     const sunoUrl = isSafeHttpsUrl(s.sunoUrl) ? s.sunoUrl.trim() : "";
+    const audioUrl2 = isSafeHttpsUrl(s.audioUrl2) ? s.audioUrl2.trim() : "";
+    const sunoUrl2 = isSafeHttpsUrl(s.sunoUrl2) ? s.sunoUrl2.trim() : "";
     if (!audioUrl && !sunoUrl) continue;
+    const hasVersion2 = Boolean(audioUrl2 || sunoUrl2);
+    const versionMode = ["single", "v1", "v2", "both"].includes(s.versionMode)
+      ? s.versionMode
+      : (hasVersion2 ? "both" : "single");
+    const versionLabel = String(s.versionLabel || (hasVersion2 ? "Version 1 & 2" : "")).trim().slice(0, 40);
     cleaned.push({
       id: String(s.id || ("song_" + cleaned.length)).replace(/[^a-zA-Z0-9_-]/g, ""),
       title: String(s.title || "Unbenanntes Lied").trim().slice(0, 140),
@@ -151,6 +186,11 @@ function sanitizeCatalog(raw) {
       kind: audioUrl ? "audio" : "suno",
       audioUrl,
       sunoUrl,
+      audioUrl2,
+      sunoUrl2,
+      hasVersion2,
+      versionMode,
+      versionLabel,
       durationSec: Number(s.durationSec) > 0 ? Math.round(Number(s.durationSec)) : 0,
       addedAt: String(s.addedAt || "")
     });
@@ -188,6 +228,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   let activeCategory = "__ALL__";
   let searchQuery = "";
   let currentSongIndex = -1;
+  let currentVariant = 1;
   let autoNext = true;
   let activeBlobUrl = null;
   const cachedUrls = new Set();
@@ -349,24 +390,49 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     const audio = $("audio-player");
     listEl.innerHTML = filtered.map(({ song, originalIndex }) => {
       const isActive = originalIndex === currentSongIndex;
-      const isPlaying = isActive && audio && !audio.paused;
+      const isPlayingV1 = isActive && currentVariant === 1 && audio && !audio.paused;
+      const isPlayingV2 = isActive && currentVariant === 2 && audio && !audio.paused;
       const isOffline = song.audioUrl && cachedUrls.has(song.audioUrl);
       const durText = song.durationSec ? `⏱ ${formatTime(song.durationSec)}` : "";
-      const fb = feedbackMap[song.id] || { listened: false, rating: "none", comment: "" };
+      const fb = feedbackMap[song.id] || { listened: false, rating: "none", preferredVersion: "", comment: "" };
       const isImproveOpen = openImproveSongId === song.id;
 
-      const primaryBtn = song.kind === "audio"
-        ? `<button type="button" class="btn btn-primary btn-song-play" data-idx="${originalIndex}" aria-label="${escapeHTML(song.title)} ${isPlaying ? t("pause") : t("play")}">${isPlaying ? t("pause") : t("play")}</button>`
-        : `<button type="button" class="btn btn-primary btn-song-suno" data-idx="${originalIndex}" aria-label="${escapeHTML(song.title)} ${t("openSuno")}">${t("openSuno")}</button>`;
+      let primaryBtn = "";
+      let secondVersionBtn = "";
+      if (song.hasVersion2) {
+        primaryBtn = song.audioUrl
+          ? `<button type="button" class="btn btn-primary btn-song-play" data-idx="${originalIndex}" data-variant="1" aria-label="${escapeHTML(song.title)} ${isPlayingV1 ? t("pause") : t("playV1")}">${isPlayingV1 ? t("pause") + " (V1)" : t("playV1")}</button>`
+          : `<button type="button" class="btn btn-primary btn-song-suno" data-idx="${originalIndex}" data-variant="1" aria-label="${escapeHTML(song.title)} ${t("openSunoV1")}">${t("openSunoV1")}</button>`;
+        secondVersionBtn = song.audioUrl2
+          ? `<button type="button" class="btn btn-primary btn-song-play" data-idx="${originalIndex}" data-variant="2" aria-label="${escapeHTML(song.title)} ${isPlayingV2 ? t("pause") : t("playV2")}">${isPlayingV2 ? t("pause") + " (V2)" : t("playV2")}</button>`
+          : `<button type="button" class="btn btn-primary btn-song-suno" data-idx="${originalIndex}" data-variant="2" aria-label="${escapeHTML(song.title)} ${t("openSunoV2")}">${t("openSunoV2")}</button>`;
+      } else {
+        primaryBtn = song.kind === "audio"
+          ? `<button type="button" class="btn btn-primary btn-song-play" data-idx="${originalIndex}" data-variant="1" aria-label="${escapeHTML(song.title)} ${isPlayingV1 ? t("pause") : t("play")}">${isPlayingV1 ? t("pause") : t("play")}</button>`
+          : `<button type="button" class="btn btn-primary btn-song-suno" data-idx="${originalIndex}" data-variant="1" aria-label="${escapeHTML(song.title)} ${t("openSuno")}">${t("openSuno")}</button>`;
+      }
 
       const offlineBtn = (song.kind === "audio" && typeof caches !== "undefined")
         ? `<button type="button" class="btn btn-secondary btn-song-cache" data-idx="${originalIndex}">${isOffline ? t("savedOffline") : t("saveOffline")}</button>`
         : "";
 
       const statusBadges = [];
+      if (song.versionLabel) statusBadges.push(`<span class="badge">🎚️ ${escapeHTML(song.versionLabel)}</span>`);
       if (fb.listened) statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeListened"))}</span>`);
+      if (fb.preferredVersion === "v1") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV1"))}</span>`);
+      if (fb.preferredVersion === "v2") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavV2"))}</span>`);
+      if (fb.preferredVersion === "both") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeFavBoth"))}</span>`);
       if (fb.rating === "super") statusBadges.push(`<span class="badge badge-success">${escapeHTML(t("badgeSuper"))}</span>`);
       if (fb.rating === "improve") statusBadges.push(`<span class="badge badge-warn">${escapeHTML(t("badgeImprove"))}</span>`);
+
+      const versionVoteHtml = song.hasVersion2 ? `
+        <p class="feedback-heading">${escapeHTML(t("versionVoteHeading"))}</p>
+        <div class="feedback-actions">
+          <button type="button" class="btn ${fb.preferredVersion === "v1" ? "btn-success" : "btn-secondary"} btn-fb-pref" data-id="${escapeHTML(song.id)}" data-pref="v1" aria-pressed="${fb.preferredVersion === "v1" ? "true" : "false"}">${escapeHTML(t("btnPrefV1"))}</button>
+          <button type="button" class="btn ${fb.preferredVersion === "v2" ? "btn-success" : "btn-secondary"} btn-fb-pref" data-id="${escapeHTML(song.id)}" data-pref="v2" aria-pressed="${fb.preferredVersion === "v2" ? "true" : "false"}">${escapeHTML(t("btnPrefV2"))}</button>
+          <button type="button" class="btn ${fb.preferredVersion === "both" ? "btn-success" : "btn-secondary"} btn-fb-pref" data-id="${escapeHTML(song.id)}" data-pref="both" aria-pressed="${fb.preferredVersion === "both" ? "true" : "false"}">${escapeHTML(t("btnPrefBoth"))}</button>
+        </div>
+      ` : "";
 
       const savedNoteHtml = (fb.rating === "improve" && fb.comment)
         ? `<div class="feedback-saved-note"><strong>${escapeHTML(t("yourSuggestion"))}</strong> ${escapeHTML(fb.comment)}</div>`
@@ -395,9 +461,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
           </div>
           <div class="song-actions">
             ${primaryBtn}
+            ${secondVersionBtn}
             ${offlineBtn}
           </div>
           <div class="feedback-box" role="group" aria-label="${escapeHTML(t("feedbackHeading"))} ${escapeHTML(song.title)}">
+            ${versionVoteHtml}
             <p class="feedback-heading">${escapeHTML(t("feedbackHeading"))}</p>
             <div class="feedback-actions">
               <button type="button" class="btn ${fb.listened ? "btn-success" : "btn-secondary"} btn-fb-listened" data-id="${escapeHTML(song.id)}" aria-pressed="${fb.listened ? "true" : "false"}">${escapeHTML(fb.listened ? t("btnListenedDone") : t("btnListened"))}</button>
@@ -414,19 +482,31 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     listEl.querySelectorAll(".btn-song-play").forEach(btn => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.getAttribute("data-idx"), 10);
-        if (idx === currentSongIndex) togglePlayPause();
-        else playSongAtIndex(idx);
+        const variant = parseInt(btn.getAttribute("data-variant") || "1", 10);
+        if (idx === currentSongIndex && variant === currentVariant) togglePlayPause();
+        else playSongAtIndex(idx, variant);
       });
     });
 
     listEl.querySelectorAll(".btn-song-suno").forEach(btn => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.getAttribute("data-idx"), 10);
+        const variant = parseInt(btn.getAttribute("data-variant") || "1", 10);
         const song = catalog.songs[idx];
-        if (song && isSafeHttpsUrl(song.sunoUrl)) {
+        const targetUrl = variant === 2 ? song && song.sunoUrl2 : song && song.sunoUrl;
+        if (song && isSafeHttpsUrl(targetUrl)) {
           submitFeedback(song.id, { listened: true }, null);
-          window.open(song.sunoUrl, "_blank", "noopener,noreferrer");
+          window.open(targetUrl, "_blank", "noopener,noreferrer");
         }
+      });
+    });
+
+    listEl.querySelectorAll(".btn-fb-pref").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sid = btn.getAttribute("data-id");
+        const pref = btn.getAttribute("data-pref");
+        const msgKey = pref === "v1" ? "feedbackSentPrefV1" : pref === "v2" ? "feedbackSentPrefV2" : "feedbackSentPrefBoth";
+        submitFeedback(sid, { listened: true, preferredVersion: pref }, t(msgKey));
       });
     });
 
@@ -519,21 +599,26 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     } catch (e) {}
   }
 
-  async function playSongAtIndex(idx) {
+  async function playSongAtIndex(idx, variant = 1) {
     const song = catalog.songs[idx];
     const audio = $("audio-player");
     if (!song || !audio) return;
 
-    if (song.kind === "suno") {
-      if (isSafeHttpsUrl(song.sunoUrl)) {
+    const targetAudio = variant === 2 ? song.audioUrl2 : song.audioUrl;
+    const targetSuno = variant === 2 ? song.sunoUrl2 : song.sunoUrl;
+    const displayTitle = song.hasVersion2 ? `${song.title} (Version ${variant})` : song.title;
+
+    if (!targetAudio) {
+      if (isSafeHttpsUrl(targetSuno)) {
         submitFeedback(song.id, { listened: true }, null);
-        window.open(song.sunoUrl, "_blank", "noopener,noreferrer");
+        window.open(targetSuno, "_blank", "noopener,noreferrer");
       }
       return;
     }
 
     currentSongIndex = idx;
-    $("now-playing-title").textContent = song.title;
+    currentVariant = variant;
+    $("now-playing-title").textContent = displayTitle;
     $("now-playing-meta").textContent = song.category;
 
     if (activeBlobUrl) {
@@ -541,13 +626,13 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
       activeBlobUrl = null;
     }
 
-    let playSrc = song.audioUrl;
+    let playSrc = targetAudio;
     // Nur bei tatsächlich offline gespeicherten Liedern asynchron aus Cache laden,
     // damit bei Online-Streams die Benutzer-Geste für audio.play() im Android-WebView erhalten bleibt.
-    if (cachedUrls.has(song.audioUrl) && typeof caches !== "undefined") {
+    if (cachedUrls.has(targetAudio) && typeof caches !== "undefined") {
       try {
         const cache = await caches.open(AUDIO_CACHE_NAME);
-        const match = await cache.match(song.audioUrl);
+        const match = await cache.match(targetAudio);
         if (match) {
           const blob = await match.blob();
           activeBlobUrl = URL.createObjectURL(blob);
@@ -560,17 +645,17 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
     audio.load();
     try {
       await audio.play();
-      updateMediaSession(song);
+      updateMediaSession(Object.assign({}, song, { title: displayTitle }));
       $("btn-play-pause").textContent = t("pause");
-      announce(t("nowPlaying", song.title));
+      announce(t("nowPlaying", displayTitle));
       // Automatisch als angehört markieren, sobald das Lied abgespielt wird
       if (!feedbackMap[song.id] || !feedbackMap[song.id].listened) {
         submitFeedback(song.id, { listened: true }, null);
       }
     } catch (e) {
-      if (isSafeHttpsUrl(song.sunoUrl)) {
+      if (isSafeHttpsUrl(targetSuno)) {
         submitFeedback(song.id, { listened: true }, null);
-        window.open(song.sunoUrl, "_blank", "noopener,noreferrer");
+        window.open(targetSuno, "_blank", "noopener,noreferrer");
       } else {
         announce(t("audioError"), true);
       }

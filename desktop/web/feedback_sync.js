@@ -268,10 +268,13 @@ function sanitizeFeedbackEntry(raw, fallbackSongId = "") {
   const songId = String(raw.songId || fallbackSongId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
   if (!songId) return null;
   const rating = (raw.rating === "super" || raw.rating === "improve") ? raw.rating : "none";
-  const listened = Boolean(raw.listened || rating !== "none");
+  const preferredVersion = (raw.preferredVersion === "v1" || raw.preferredVersion === "v2" || raw.preferredVersion === "both")
+    ? raw.preferredVersion
+    : "";
+  const listened = Boolean(raw.listened || rating !== "none" || preferredVersion);
   const comment = String(raw.comment || "").trim().slice(0, 600);
   const updatedAt = Number(raw.updatedAt) || Date.now();
-  return { songId, listened, rating, comment, updatedAt };
+  return { songId, listened, rating, preferredVersion, comment, updatedAt };
 }
 
 async function publishSongFeedback(entry, brokerUrl = FEEDBACK_BROKERS[0]) {
