@@ -3,6 +3,7 @@
  * Überträgt Rückmeldungen ("Angehört", "War super", "Verbesserungsvorschlag")
  * komplett ohne Anmeldung zwischen Android und Windows.
  */
+const VPS_FEEDBACK_API = "https://lauju.185-133-50-189.sslip.io/api/feedback";
 const FEEDBACK_BROKERS = [
   "wss://broker.hivemq.com:8884/mqtt"
 ];
@@ -280,6 +281,28 @@ function sanitizeFeedbackEntry(raw, fallbackSongId = "") {
 async function publishSongFeedback(entry, brokerUrl = FEEDBACK_BROKERS[0]) {
   const clean = sanitizeFeedbackEntry(entry);
   if (!clean) throw new Error("Ungültiges Feedback");
+  // Primary: Contabo VPS persistent Feedback API (zero login, visible on /dashboard/)
+  if (typeof fetch === "function") {
+    try {
+      const resp = await fetch(VPS_FEEDBACK_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app: "lauju-musik",
+          type: clean.liked ? "super" : (clean.suggestion ? "vorschlag" : "angehoert"),
+          song_id: clean.songId,
+          title: clean.songTitle || clean.songId,
+          message: clean.suggestion || (clean.liked ? "War super!" : "Angehört"),
+          author: clean.author || "Hörer",
+          listened: !!clean.listened,
+          liked: !!clean.liked,
+          created_at: new Date(clean.updatedAt || Date.now()).toISOString()
+        })
+      });
+      if (resp.ok) return clean;
+    } catch (_) {}
+  }
+  // Fallback: legacy MQTT WSS
   const client = new SimpleMqttWss(brokerUrl);
   try {
     await client.connect("lm_pub_" + Math.random().toString(36).slice(2, 8), 5500);
@@ -291,8 +314,31 @@ async function publishSongFeedback(entry, brokerUrl = FEEDBACK_BROKERS[0]) {
 }
 
 async function pullAllFeedback(brokerUrl = FEEDBACK_BROKERS[0]) {
-  const client = new SimpleMqttWss(brokerUrl);
   const map = {};
+  if (typeof fetch === "function") {
+    try {
+      const resp = await fetch(VPS_FEEDBACK_API + "?app=lauju-musik&t=" + Date.now());
+      if (resp.ok) {
+        const data = await resp.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        for (const it of items) {
+          const clean = sanitizeFeedbackEntry({
+            songId: it.song_id,
+            listened: !!it.listened,
+            liked: !!it.liked,
+            suggestion: it.message || "",
+            updatedAt: Date.parse(it.created_at) || Date.now()
+          }, it.song_id);
+          if (clean) {
+            const prev = map[clean.songId];
+            if (!prev || clean.updatedAt >= prev.updatedAt) map[clean.songId] = clean;
+          }
+        }
+        return map;
+      }
+    } catch (_) {}
+  }
+  const client = new SimpleMqttWss(brokerUrl);
   let lastMsg = Date.now();
   try {
     await client.connect("lm_sub_" + Math.random().toString(36).slice(2, 8), 5500);
@@ -329,45 +375,21 @@ async function pullAllFeedback(brokerUrl = FEEDBACK_BROKERS[0]) {
 
 function startLiveFeedbackListener(onUpdate, brokerUrl = FEEDBACK_BROKERS[0]) {
   let stopped = false;
-  let client = null;
-  let retryTimer = null;
-
-  const connectLoop = async () => {
+  let timer = null;
+  const poll = async () => {
     if (stopped) return;
-    client = new SimpleMqttWss(brokerUrl);
     try {
-      await client.connect("lm_live_" + Math.random().toString(36).slice(2, 8), 5500);
-      await client.subscribe(`${FEEDBACK_BASE_TOPIC}/#`, (topic, payload) => {
-        try {
-          const songId = topic.slice(FEEDBACK_BASE_TOPIC.length + 1);
-          if (!payload) return;
-          const clean = sanitizeFeedbackEntry(JSON.parse(payload), songId);
-          if (clean && typeof onUpdate === "function") onUpdate(clean);
-        } catch (e) {}
-      }, 4000);
-      if (client.ws) {
-        const origClose = client.ws.onclose;
-        client.ws.onclose = () => {
-          if (origClose) origClose();
-          if (!stopped) {
-            clearTimeout(retryTimer);
-            retryTimer = setTimeout(connectLoop, 4000);
-          }
-        };
+      const map = await pullAllFeedback(brokerUrl);
+      if (!stopped && typeof onUpdate === "function") {
+        Object.values(map).forEach((entry) => onUpdate(entry));
       }
-    } catch (e) {
-      if (!stopped) {
-        clearTimeout(retryTimer);
-        retryTimer = setTimeout(connectLoop, 5000);
-      }
-    }
+    } catch (_) {}
+    if (!stopped) timer = setTimeout(poll, 15000);
   };
-
-  connectLoop();
+  poll();
   return () => {
     stopped = true;
-    clearTimeout(retryTimer);
-    if (client) client.close();
+    clearTimeout(timer);
   };
 }
 
